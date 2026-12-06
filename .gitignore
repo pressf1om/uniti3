@@ -1,0 +1,11 @@
+/Library/
+/Temp/
+/Obj/
+/Logs/
+/UserSettings/
+/Builds/
+.DS_Store
+*.csproj
+*.sln
+*.slnx
+/ProjectSettings/PackageManager.policy
