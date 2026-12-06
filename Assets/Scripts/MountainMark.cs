@@ -13,6 +13,7 @@ namespace LastDescent
         };
         readonly List<LineRenderer> strokes = new();
         Material material;
+        float glow;
         public bool Lit { get; private set; }
 
         public void Draw(Vector3 position,float scale,float angle = 0)
@@ -37,9 +38,29 @@ namespace LastDescent
 
         public void SetLit(bool lit)
         {
-            Lit = lit;
-            Color color = SetDesign.Hex(lit ? "FFD857" : "101923");
-            foreach (var stroke in strokes) stroke.startColor=stroke.endColor=color;
+            Lit=lit;
+            if (!lit)
+            {
+                glow=0;
+                PaintGlow();
+            }
+        }
+
+        void Update()
+        {
+            if (!Lit || glow>=1) return;
+            glow=Mathf.MoveTowards(glow,1,Time.deltaTime*.91f);
+            PaintGlow();
+        }
+
+        void PaintGlow()
+        {
+            for (int i=0;i<strokes.Count;i++)
+            {
+                float t=Mathf.SmoothStep(0,1,Mathf.InverseLerp(i*.16f,.66f+i*.15f,glow));
+                Color color=Color.Lerp(SetDesign.Hex("101923"),SetDesign.Hex("FFD857"),t);
+                strokes[i].startColor=strokes[i].endColor=color;
+            }
         }
 
         void OnDestroy()

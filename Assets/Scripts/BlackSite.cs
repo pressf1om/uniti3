@@ -12,7 +12,7 @@ namespace LastDescent
         public static readonly Vector3 Supply = new(-3.1f,0,5);
         public static readonly Vector3 Archive = new(4.1f,0,19.8f);
         public static readonly Vector3 Power = new(-4,0,27.8f);
-        public static readonly Vector3 Helicopter = new(0,0,42);
+        public static readonly Vector3 Helicopter = new(0,0,47);
         public bool Armed { get; private set; }
         public bool FoundEvidence { get; private set; }
         public bool ReadEvidence { get; private set; }
@@ -29,8 +29,12 @@ namespace LastDescent
         public Walker Player { get; private set; }
         public Camera View { get; private set; }
 
-        readonly LabSubject[] subjects = new LabSubject[4];
-        static readonly Vector3[] Dens = {new(-4,0,14),new(5,0,17),new(-5,0,23.5f),new(4.8f,0,29)};
+        readonly LabSubject[] subjects = new LabSubject[6];
+        static readonly Vector3[] Dens =
+        {
+            new(-4,0,14),new(5,0,17),new(-5,0,23.5f),new(4.8f,0,29),
+            new(-4.5f,0,40),new(4.2f,0,43)
+        };
         CampaignFire weapon;
         GameObject rifle;
         GameObject folder;
@@ -88,6 +92,12 @@ namespace LastDescent
             status=SetDesign.Lamp("Питание ангара",Power+Vector3.up*1.35f,"F97557",5.0f,10.3f);
             ImportedModels.Place("Вертолёт на площадке","RescueAircraft/helicopter",Helicopter,
                 Quaternion.Euler(0,79,0),new Vector3(11,0,0));
+            for(int i=0;i<3;i++)
+            {
+                float z=36.8f+i*2.85f;
+                art.Box("Световая метка подхода",new Vector3(-2.75f,.12f,z),new Vector3(.24f,.24f,.26f),art.Metal);
+                SetDesign.Lamp("Освещение подхода",new Vector3(-2.75f,.55f,z),"EDBD85",1.15f,5.2f);
+            }
             SetDesign.Lamp("Посадочный прожектор",Helicopter+new Vector3(-2,5,0),"F3C990",8.3f,19);
             SetDesign.Lamp("След пожара",new Vector3(6,1,33),"E45D41",4.2f,8);
             Player=new GameObject("Пилот Джек Хейл").AddComponent<Walker>();
@@ -100,8 +110,8 @@ namespace LastDescent
             weapon.Show(false);
             var nav = new GameObject("Навигация комплекса").AddComponent<NavMeshSurface>();
             nav.collectObjects=CollectObjects.Volume;
-            nav.center=new Vector3(0,0,18);
-            nav.size=new Vector3(21,4,52);
+            nav.center=new Vector3(0,0,23);
+            nav.size=new Vector3(21,4,65);
             nav.layerMask=Physics.DefaultRaycastLayers;
             nav.useGeometry=NavMeshCollectGeometry.PhysicsColliders;
             nav.BuildNavMesh();
@@ -109,6 +119,7 @@ namespace LastDescent
             {
                 subjects[i]=new GameObject("Малый образец").AddComponent<LabSubject>();
                 subjects[i].Begin(art,Dens[i],i);
+                if (i >= 4) subjects[i].gameObject.SetActive(false);
             }
             Say("Мираетов: «Наверху метеостанция. Но откуда здесь лифт и охрана?»",6);
         }
@@ -147,14 +158,24 @@ namespace LastDescent
             if (Armed && Mouse.current?.leftButton.isPressed==true) Fire();
             Prompt=Near(Objective,Repaired?4.2f:2.25f) ? (!Armed?"E · взять автомат"
                 : !FoundEvidence?"E · взять документы" : !ReadEvidence?"E · открыть журнал"
-                : !Repaired?"Держите E · подать питание":"E · сесть в вертолёт") : "";
-            if (key?.eKey.wasPressedThisFrame==true && (!ReadEvidence || Repaired)) Use();
-            if (ReadEvidence && !Repaired && key?.eKey.isPressed==true && Near(Power,2.25f))
+                : !Repaired ? repairing ? "Подключение питания" : "E · подать питание" : "E · сесть в вертолёт") : "";
+            if (key?.eKey.wasPressedThisFrame==true) Use();
+            if (repairing && !Repaired && Near(Power,2.25f))
             {
                 repairTime += Time.deltaTime;
-                if (repairTime>2.15f) Use();
+                if (repairTime >= 2.15f)
+                {
+                    Repaired=true;
+                    for(int i=4;i<subjects.Length;i++) subjects[i].gameObject.SetActive(true);
+                    status.color=SetDesign.Hex("85F2AD");
+                    Say("Мираетов: «Скопируй журнал. Если выберемся, отдадим его американской комиссии».",6);
+                }
             }
-            else repairTime=0;
+            else if (!Repaired)
+            {
+                repairing=false;
+                repairTime=0;
+            }
             foreach(var subject in subjects)
             {
                 if(subject==null || !subject.gameObject.activeSelf)continue;
@@ -177,6 +198,7 @@ namespace LastDescent
         }
 
         float repairTime;
+        bool repairing;
         public float RepairProgress => repairTime/2.15f;
 
         public bool Fire()
@@ -211,12 +233,7 @@ namespace LastDescent
                 ReadEvidence=true;
                 Say("Журнал N-01: «Людей скрещивали с местным видом. Одна особь пережила зачистку. Контур удержания разрушен».",10);
             }
-            else if(!Repaired && repairTime>2.15f)
-            {
-                Repaired=true;
-                status.color=SetDesign.Hex("85F2AD");
-                Say("Мираетов: «Скопируй журнал. Если выберемся, отдадим его американской комиссии».",6);
-            }
+            else if(!Repaired) repairing=true;
             else if(Repaired) SceneManager.LoadScene("Evacuation");
             return true;
         }

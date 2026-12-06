@@ -33,6 +33,7 @@ namespace LastDescent
             float start = Time.realtimeSinceStartup;
             if (mode == "-verify-solo") yield return Solo();
             else if (mode == "-verify-late") yield return Ending();
+            else if (mode == "-verify-vision") yield return VisionReveal();
             else yield return Cooperative(mode == "-verify-host");
             Debug.Log("PLAYTHROUGH VERIFIED "+mode+" "+(Time.realtimeSinceStartup-start));
             Application.Quit(failed ? 1 : 0);
@@ -194,6 +195,30 @@ namespace LastDescent
             yield return Ending();
         }
 
+        IEnumerator VisionReveal()
+        {
+            Expedition.Mode=ExpeditionMode.Solo;
+            Expedition.Seed=321;
+            SceneManager.LoadScene("Crash");
+            yield return Await(() => SceneManager.GetActiveScene().name=="Crash","night scene loaded for vision verification",8);
+            var site=FindAnyObjectByType<CrashSite>();
+            var mission=site.Survival;
+            MoveWalker(site,CrashSite.Spawn,RescueMission.Flashlight);
+            Use(site);
+            Require(mission.HasFlashlight,"picked up light before inspecting vision");
+            MoveWalker(site,new Vector3(-2,0,-5),new Vector3(-5,1,1));
+            yield return new WaitForSeconds(1.6f);
+            typeof(RescueMission).GetMethod("BeginVision",BindingFlags.Instance|BindingFlags.NonPublic)?.Invoke(mission,null);
+            yield return new WaitForSeconds(1.9f);
+            float earlyPhase=mission.VisionReveal,earlyBrightness=mission.Vision;
+            Require(earlyPhase>.04f && earlyPhase<.5f && earlyBrightness<.42f,"faint outer seals appear first");
+            yield return Capture("vision-early");
+            yield return new WaitForSeconds(3.1f);
+            Require(mission.VisionReveal>.9f && mission.Vision>earlyBrightness+.45f,"runes and bright inner seal emerge gradually");
+            yield return Capture("vision-peak");
+            yield return Await(() => mission.Vision<.02f,"the vision dissipates",5);
+        }
+
         IEnumerator Ending()
         {
             var game=FindAnyObjectByType<LastDescentGame>();
@@ -209,22 +234,24 @@ namespace LastDescent
             Require(lab.Use()&&lab.FoundEvidence&&lab.Use()&&lab.ReadEvidence,"collected and read the N-01 records");
             yield return Capture("archive");
             lab.Player.ReturnTo(BlackSite.Power+new Vector3(0,.08f,-1.49f));
-            var repairKeyboard=InputSystem.AddDevice<Keyboard>();
-            repairKeyboard.MakeCurrent();
-            InputSystem.QueueStateEvent(repairKeyboard,new KeyboardState(Key.E));
-            yield return Await(() => lab.Repaired,"repaired helicopter power using held E",5);
-            InputSystem.RemoveDevice(repairKeyboard);
+            int beforeApproach=FindObjectsByType<LabSubject>(FindObjectsSortMode.None).Length;
+            Require(lab.Use(),"started repair at the power console");
+            yield return Await(() => lab.Repaired,"repaired helicopter power",7);
+            Require(BlackSite.Helicopter.z == 47 && FindObjectsByType<LabSubject>(FindObjectsSortMode.None).Length >= beforeApproach+2,
+                "extended final ground approach activates two last crawlers");
             lab.Player.ReturnTo(BlackSite.Helicopter+new Vector3(0,.08f,-3.05f));
             Require(lab.Use(),"boarded helicopter with the evidence");
             yield return Await(() => SceneManager.GetActiveScene().name=="Evacuation","evacuation starts",10);
             game=FindAnyObjectByType<LastDescentGame>();
             var evac=game.Evacuation;
+            Require(FindAnyObjectByType<CampaignFire>()==null && FindAnyObjectByType<NeedleCreature>()==null,
+                "helicopter has no weapon or enemies on board");
             game.enabled=false;
             bool helicopterImage=false;
             float until=Time.realtimeSinceStartup+28;
             while (SceneManager.GetActiveScene().name=="Evacuation" && Time.realtimeSinceStartup<until)
             {
-                evac.Fly(Vector2.up,Vector2.zero,true,false,true,false,evac.Escort);
+                evac.Fly(Vector2.up,Vector2.zero,true,false,evac.Escort);
                 if (evac.Distance>60 && !helicopterImage)
                 {
                     helicopterImage=true;

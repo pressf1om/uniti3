@@ -7,33 +7,22 @@ namespace LastDescent
     public sealed class EvacuationFlight : MonoBehaviour
     {
         public float Distance { get; private set; }
-        public float Integrity { get; private set; } = 1;
         public float Altitude { get; private set; } = 4;
         public bool Escort => Distance >= 207;
         public bool RadioAcknowledged { get; private set; }
-        public bool Failed { get; private set; }
-        public int Rounds => weapon.Rounds;
-        public float Flash => weapon.Flash;
         public string Message => RadioAcknowledged ? "U.S. Air Force: «We copy. Hold your course. We’re taking you home.»"
             : Escort ? "U.S. Air Force: «Unidentified helicopter, identify yourself. We can escort you.»"
-            : Distance < 62 ? "Мираетов: «Малые лезут на борта! Поднимай машину!»"
-            : "Мираетов: «На другой стороне перевала должен быть патруль».";
-        static readonly Vector3[] Cling = {new(-1.25f,-.08f,4.5f),new(1.35f,-.12f,4.7f),new(.65f,-.45f,5.37f)};
-        readonly NeedleCreature[] attackers = new NeedleCreature[3];
+            : "Мираетов: «Мы оторвались. На другой стороне перевала должен быть патруль».";
         readonly Transform[] jets = new Transform[2];
         Camera view;
         Transform craft;
         Transform rotor;
-        CampaignFire weapon;
         AudioSource engine;
         float lateral;
         float bank;
         float yaw;
         float pitch;
-        float contactAt;
         float radioAt;
-        int[] stamina = {2,2,2};
-        int wave;
 
         public void Build(Camera camera,SetDesign art)
         {
@@ -49,13 +38,6 @@ namespace LastDescent
             foreach (var part in outside.GetComponentsInChildren<Transform>()) part.gameObject.layer=27;
             rotor=art.Box("Размытый винт",new Vector3(0,2.77f,-.1f),new Vector3(10,.034f,.18f),art.Deep,craft).transform;
             rotor.gameObject.layer=27;
-            for(int i=0;i<attackers.Length;i++)
-            {
-                attackers[i]=NeedleCreature.Create(art,craft,Cling[i],1.36f);
-                attackers[i].transform.rotation=Quaternion.Euler(12,i%2==0?82:-68,0);
-                attackers[i].Pace=3.2f;
-                attackers[i].gameObject.SetActive(false);
-            }
             for(int i=0;i<jets.Length;i++)
             {
                 jets[i]=ImportedModels.Place("Истребитель сопровождения","RescueAircraft/fighter",Vector3.zero,
@@ -76,8 +58,6 @@ namespace LastDescent
             beam.type=LightType.Spot;
             beam.spotAngle=70;
             beam.transform.localRotation=Quaternion.Euler(19,0,0);
-            weapon=gameObject.AddComponent<CampaignFire>();
-            weapon.Build(art,view.transform);
             engine=ExpeditionVisuals.Wind(craft.gameObject);
             ExpeditionVisuals.Snow(art,camera.transform,false);
             Pose(true);
@@ -89,13 +69,11 @@ namespace LastDescent
             var key=Keyboard.current;
             Vector2 motion=Controls.Move;
             Vector2 sight=Mouse.current?.delta.ReadValue()??Vector2.zero;
-            Fly(motion,sight,key?.spaceKey.isPressed==true,key?.leftCtrlKey.isPressed==true,
-                Mouse.current?.leftButton.isPressed==true,key?.rKey.wasPressedThisFrame==true,key?.eKey.wasPressedThisFrame==true);
+            Fly(motion,sight,key?.spaceKey.isPressed==true,key?.leftCtrlKey.isPressed==true,key?.eKey.wasPressedThisFrame==true);
         }
 
-        public void Fly(Vector2 motion,Vector2 sight,bool climb,bool lower,bool fire,bool reload,bool talk)
+        public void Fly(Vector2 motion,Vector2 sight,bool climb,bool lower,bool talk)
         {
-            if (Failed)return;
             float dt=Time.deltaTime;
             float speed=16.7f+motion.y*6.3f;
             Distance += speed*dt;
@@ -105,26 +83,8 @@ namespace LastDescent
             bank=Mathf.Lerp(bank,-motion.x*20,dt*4);
             yaw=Mathf.Clamp(yaw+sight.x*.14f,-43,43);
             pitch=Mathf.Clamp(pitch-sight.y*.13f,-24,22);
-            weapon.Step(reload);
-            if (fire && weapon.Fire()) Hit();
-            int nextWave=Distance>148?3:Distance>86?2:Distance>25?1:0;
-            if (wave<nextWave && !Escort)
-            {
-                wave=nextWave;
-                int i=wave-1;
-                stamina[i]=2;
-                attackers[i].gameObject.SetActive(true);
-            }
-            if (!Escort && Time.time>=contactAt)
-            {
-                contactAt=Time.time+1.25f;
-                foreach(var crawler in attackers)
-                    if(crawler.gameObject.activeSelf) Integrity=Mathf.Max(0,Integrity-.038f);
-                if (Integrity<=0) {Failed=true; return;}
-            }
             if(Escort)
             {
-                foreach(var crawler in attackers) crawler.gameObject.SetActive(false);
                 for(int i=0;i<2;i++)
                 {
                     jets[i].gameObject.SetActive(true);
@@ -142,22 +102,6 @@ namespace LastDescent
             engine.pitch=.69f+speed*.028f;
             engine.volume=Expedition.Volume*.65f;
             Pose(false);
-        }
-
-        void Hit()
-        {
-            int nearest=-1;
-            float best=.86f;
-            for(int i=0;i<attackers.Length;i++)
-            {
-                if(!attackers[i].gameObject.activeSelf)continue;
-                Vector3 direction=(attackers[i].transform.position+Vector3.up*.45f-view.transform.position).normalized;
-                float value=Vector3.Dot(direction,view.transform.forward);
-                if(value<=best)continue;
-                best=value;
-                nearest=i;
-            }
-            if(nearest>=0 && --stamina[nearest]<=0)attackers[nearest].gameObject.SetActive(false);
         }
 
         void Pose(bool instant)

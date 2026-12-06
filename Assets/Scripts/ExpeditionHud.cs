@@ -14,6 +14,7 @@ namespace LastDescent
         GUIStyle textField;
         Font font;
         Texture2D fade;
+        Material visionOverlay;
         float width;
         float height;
 
@@ -128,7 +129,7 @@ namespace LastDescent
             var whole = new Rect(0,0,width,height);
             if (mission.Darkness > 0) Fill(whole,new Color(0,0,0,mission.Darkness));
             if (mission.Darkness < .8f && Event.current.type == EventType.Repaint) ForegroundSnow(mission.LampOn);
-            if (mission.Vision > .05f) DrawVision(mission.Vision);
+            if (mission.Vision > .015f) DrawVision(mission.VisionReveal,mission.Vision);
             Fill(new Rect(28,25,460,86),Panel);
             Write(new Rect(46,34,433,20),"СНЕЖНЫЙ ПЕРЕВАЛ",12,Accent,true);
             Write(new Rect(46,62,424,26),mission.Status,19,Ice,true);
@@ -183,16 +184,25 @@ namespace LastDescent
             }
         }
 
-        void DrawVision(float strength)
+        void DrawVision(float reveal,float strength)
         {
-            Fill(new Rect(0,0,width,height),new Color(.12f,.045f,.12f,strength*.21f));
-            float size = height*.40f;
-            Vector2 center = new(width*.5f,height*.50f);
-            Color color = new(.80f,.50f,.35f,strength*.51f);
-            VisionLine(center+new Vector2(-.54f,.24f)*size,center+new Vector2(-.14f,-.49f)*size,color);
-            VisionLine(center+new Vector2(-.14f,-.49f)*size,center+new Vector2(.23f,.42f)*size,color);
-            VisionLine(center+new Vector2(.23f,.42f)*size,center+new Vector2(.58f,-.23f)*size,color);
-            VisionLine(center+new Vector2(-.63f,0)*size,center+new Vector2(.62f,0)*size,color);
+            if (Event.current.type != EventType.Repaint) return;
+            Fill(new Rect(0,0,width,height),new Color(.10f,.13f,.21f,strength*.19f));
+            if (visionOverlay==null)
+                visionOverlay=new Material(Resources.Load<Shader>("Shaders/RiteVision"));
+            visionOverlay.SetFloat("_Phase",reveal);
+            visionOverlay.SetFloat("_Strength",strength);
+            visionOverlay.SetFloat("_Aspect",(float)Screen.width/Screen.height);
+            Matrix4x4 old=GUI.matrix;
+            GUI.matrix=Matrix4x4.identity;
+            Graphics.DrawTexture(new Rect(0,0,Screen.width,Screen.height),Texture2D.whiteTexture,visionOverlay);
+            GUI.matrix=old;
+        }
+
+        void OnDestroy()
+        {
+            if (visionOverlay!=null) Destroy(visionOverlay);
+            if (fade!=null) Destroy(fade);
         }
 
         static void VisionLine(Vector2 a,Vector2 b,Color color)
@@ -349,15 +359,12 @@ namespace LastDescent
         void EvacuationHud(EvacuationFlight flight)
         {
             ChapterObjective("ЭВАКУАЦИЯ",flight.Escort ? "ВЫЙДИТЕ НА СВЯЗЬ С ПАТРУЛЁМ" : "ПЕРЕЛЕТИТЕ ЧЕРЕЗ ПЕРЕВАЛ");
-            StatusBars("БОРТ",flight.Integrity,"ПАТРОНЫ   "+flight.Rounds+" / 32");
-            Reticle(flight.Flash);
+            Fill(new Rect(width-241,25,213,68),Panel);
+            Write(new Rect(width-226,35,185,20),"ВЫСОТА",12,Accent,true);
+            Write(new Rect(width-226,57,185,25),Mathf.RoundToInt(flight.Altitude)+" м",18,Ice,true);
             Subtitles(flight.Message,height-151);
             CenterTag(flight.Escort ? "E · «Don’t shoot. We have evidence.»" :
-                "WASD курс    Пробел / Ctrl высота    ЛКМ огонь",height-55,570,14);
-            if(!flight.Failed) return;
-            Fill(new Rect(0,0,width,height),new Color(0,0,0,.8f));
-            CenterTag("Вертолёт потерял управление",height*.5f-61,474,22);
-            if(Button(new Rect(width*.5f-131,height*.5f,262,54),"Повторить вылет",true)) Game.RetryEvacuation();
+                "WASD курс    Пробел / Ctrl высота    Мышь обзор",height-55,570,14);
         }
 
         void FinaleHud(CongressEpilogue epilogue)

@@ -30,6 +30,7 @@ namespace LastDescent
         public bool InShelter => Near(Shelter,2.3f) && site.Player.transform.position.z > -2.45f;
         public float Darkness { get; private set; }
         public float Vision { get; private set; }
+        public float VisionReveal { get; private set; }
         public bool FlaresAvailable => flareFound;
         public float Exposure { get; private set; }
         public int Flares { get; private set; } = 20;
@@ -80,6 +81,7 @@ namespace LastDescent
         Vector3 flareVelocity;
         float shelterTime;
         float visionUntil;
+        float visionStart;
         float recoveredAt;
         SledPart digging;
         float digTime;
@@ -335,11 +337,10 @@ namespace LastDescent
                 Warmth = Mathf.Min(1,Warmth+.31f);
                 Say("Паёк съеден. Силы возвращаются.");
             }
-            if (keys?.vKey.wasPressedThisFrame == true && Injections > 0 && Vision > .1f)
+            if (keys?.vKey.wasPressedThisFrame == true && Injections > 0 && (Vision > .07f || Time.time < visionUntil))
             {
                 Injections--;
                 visionUntil = 0;
-                Vision = 0;
                 recoveredAt = Time.time+38;
                 Say("Дрожь отступила. Дышите медленно.");
             }
@@ -417,15 +418,32 @@ namespace LastDescent
             if (CreatureNear && Time.time >= recoveredAt && survivedStorm)
             {
                 recoveredAt = Time.time+33;
-                visionUntil = Time.time+4.6f;
-                Say("В глазах мелькнуло что-то чужое. V · аптечка",4.5f);
+                BeginVision();
             }
-            Vision = Mathf.MoveTowards(Vision,Time.time < visionUntil ? .74f : 0,dt*.92f);
+            if (Time.time < visionUntil)
+            {
+                float age = Time.time-visionStart;
+                VisionReveal = Mathf.SmoothStep(0,1,Mathf.Clamp01(age/5.1f));
+                Vision = Mathf.SmoothStep(.055f,.96f,Mathf.Clamp01(age/5.5f)) *
+                    (1-Mathf.SmoothStep(0,1,Mathf.Clamp01((age-6.0f)/2.25f)));
+            }
+            else
+            {
+                Vision=Mathf.MoveTowards(Vision,0,dt*1.47f);
+                if (Vision<=0) VisionReveal=0;
+            }
             if (Time.time >= safeUntil && (Warmth <= 0 || stalker != null && stalker.Caught(site.Player.transform)))
                 Recover(Warmth > 0);
             UpdateCrew(dt);
             if (Sled != null && Sled.Position.y < -1) Sled.Recover();
             site.Player.MoveScale = Sled != null && Sled.Dragging ? .59f : Warmth < .25f || Vision > .5f ? .82f : 1f;
+        }
+
+        void BeginVision()
+        {
+            visionStart=Time.time;
+            visionUntil=Time.time+8.25f;
+            Say("Что-то проступает перед глазами. V · аптечка",5);
         }
 
         void ImmediateEffects(float dt)

@@ -179,7 +179,7 @@ namespace LastDescent
 
         void MakeHorror(SetDesign art)
         {
-            ridingLamp = SetDesign.Lamp("Фонарь на спуске",new Vector3(.22f,-.18f,.04f),"D9E9FF",5.7f,32,view.transform);
+            ridingLamp = SetDesign.Lamp("Фонарь на спуске",new Vector3(.22f,-.18f,.04f),"D9E9FF",1.45f,26,view.transform);
             ridingLamp.type = LightType.Spot;
             ridingLamp.spotAngle = 71;
             ridingLamp.innerSpotAngle = 42;
@@ -261,7 +261,7 @@ namespace LastDescent
                 var cloud = powderTrail.emission;
                 cloud.rateOverTime = avalancheStarted && Driving ? 78 : 0;
                 rumble.volume = avalancheStarted ? Expedition.Volume * Mathf.Lerp(.39f,.08f,AvalancheGap/65) : 0;
-                if (ridingLamp != null) ridingLamp.intensity = 5.5f+Impact*.61f;
+                if (ridingLamp != null) ridingLamp.intensity = 1.41f+Impact*.25f;
             }
             MoveCamera(false);
         }
@@ -303,7 +303,7 @@ namespace LastDescent
         {
             for (int i=0;i<Hazards.Length;i++)
             {
-                if (Distance+4.0f < Hazards[i].z || !marked.Add(i)) continue;
+                if (Distance+7.2f < Hazards[i].z || !marked.Add(i)) continue;
                 marks[i].SetLit(true);
                 LitMarks++;
             }

@@ -14,8 +14,8 @@
 | Верстак | Удерживайте **E**, чтобы откопать деталь или соединить её с рамой. **Z/X** поворачивают деталь, **Q** кладёт её обратно на снег. |
 | Сани | **E** берёт верёвку, опускает сани или запускает действие рядом с ними. **Z/X** поворачивают стоящие сани. На гребне нажмите **E**, чтобы толкнуть, и ещё раз, чтобы запрыгнуть. |
 | Спуск | **A/D** — поворот, **W** — разгон, **Пробел** — тормоз, **Shift** — короткий рывок, если установлен ускоритель, **C** — посмотреть назад. |
-| Лаборатория | **E** — взаимодействие, **ЛКМ** — огонь по малым существам, **R** — перезарядка. Удерживайте **E** у распределительного узла. |
-| Вертолёт | **WASD** — курс, **Пробел/Ctrl** — высота, **мышь** — обзор, **ЛКМ** — огонь, **E** — связь с патрулём. |
+| Лаборатория | **E** — взаимодействие, **ЛКМ** — огонь по малым существам, **R** — перезарядка. Нажмите **E** у распределительного узла и дождитесь подачи питания. |
+| Вертолёт | **WASD** — курс, **Пробел/Ctrl** — высота, **мышь** — обзор, **E** — связь с патрулём. |
 | Пауза | **Esc**. После финального затемнения **Esc** возвращает в меню. |
 
 Огонь, убежище и еда помогают восстановиться. При переохлаждении или встрече с существом герой возвращается к лагерю. Найденные предметы и сюжетный прогресс сохраняются до выхода в меню.
@@ -46,6 +46,6 @@
 - **Мираетов, штурман и члены комиссии** — [Man in Winter Coat](https://mint.gg/free-3d-models/man-in-winter-coat) и [Man in Business Suit](https://mint.gg/free-3d-models/man-in-business-suit), Mint, CC0. GLB конвертированы в OBJ. Для сетевой учебной сцены используется стилизованная модель.
 - **Фонарик** — SkywolfGameStudios, [CC0Tree](https://skywolfgamestudios.itch.io/cc0tree/devlog/1670821/cc0tree-devlog-flashlight), CC0.
 - **Вертолёт** — blueskinrulez, [Rescue Helicopter](https://sketchfab.com/models/0c4d0167c739469a992b5dab8fde510f), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Модель конвертирована из glTF в OBJ, масштабирована, движение винта реализовано в игре. **Истребители** — [Fighter Jet Low Poly, Mint](https://mint.gg/free-3d-models/low-poly-fighter-jet), CC0, конвертация GLB в OBJ.
-- **Автомат** — Robin Lamb, [Low Poly FPS Rifle and Hands](https://opengameart.org/content/low-poly-fps-rifle-and-hands), CC0. Модель на столе — sketcherskt, [Simple Low Poly Assault Rifle](https://opengameart.org/content/simple-low-poly-assault-rifle), CC0.
+- **Автомат в лаборатории** — Robin Lamb, [Low Poly FPS Rifle and Hands](https://opengameart.org/content/low-poly-fps-rifle-and-hands), CC0. Модель на столе — sketcherskt, [Simple Low Poly Assault Rifle](https://opengameart.org/content/simple-low-poly-assault-rifle), CC0.
 - **Природа и реквизит** — [Kenney Nature Kit](https://kenney.nl/assets/nature-kit) и [Survival Kit](https://opengameart.org/content/survival-kit), CC0. **Ветер** — SketchMan3, [wind whoosh loop](https://opengameart.org/content/wind-whoosh-loop), CC0.
 - **Mirror и KCP** — сетевые библиотеки. Лицензии лежат в `Assets/Mirror`.

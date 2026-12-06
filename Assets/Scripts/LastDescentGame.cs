@@ -117,11 +117,6 @@ namespace LastDescent
             Laboratory?.Step(!Paused);
             Evacuation?.Step(!Paused);
             Epilogue?.Step(!Paused);
-            if (Evacuation?.Failed==true)
-            {
-                SetCursor();
-                if(keys?.rKey.wasPressedThisFrame==true) RetryEvacuation();
-            }
             if (Descent == null) return;
             Descent.Drive(!Paused,Controls.Move.x,
                 keys != null && (keys.spaceKey.isPressed || keys.sKey.isPressed || keys.downArrowKey.isPressed),
@@ -155,16 +150,9 @@ namespace LastDescent
             SceneManager.LoadScene("Laboratory");
         }
 
-        public void RetryEvacuation()
-        {
-            Time.timeScale = 1;
-            SceneManager.LoadScene("Evacuation");
-        }
-
         void SetCursor()
         {
-            bool pointer = Menu || Paused || Descent != null && (Descent.Finished || Descent.Crashed)
-                || Evacuation?.Failed == true;
+            bool pointer = Menu || Paused || Descent != null && (Descent.Finished || Descent.Crashed);
             Cursor.lockState = pointer ? CursorLockMode.None : CursorLockMode.Locked;
             Cursor.visible = pointer;
         }
