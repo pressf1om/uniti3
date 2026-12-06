@@ -106,6 +106,21 @@ namespace LastDescent.Editor
             });
             if (report.summary.result != BuildResult.Succeeded)
                 throw new System.InvalidOperationException("Ошибка сборки: "+report.summary.result);
+            if (target == BuildTarget.StandaloneOSX && Application.platform == RuntimePlatform.OSXEditor)
+            {
+                // A universal player can include an OpenXR plug-in whose existing signature no longer covers both slices.
+                using var signing = System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+                {
+                    FileName = "/usr/bin/codesign",
+                    Arguments = "--force --deep --sign - \"" + Path.GetFullPath(output) + "\"",
+                    UseShellExecute = false
+                });
+                if (signing == null)
+                    throw new System.InvalidOperationException("Не удалось запустить codesign для сборки macOS.");
+                signing.WaitForExit();
+                if (signing.ExitCode != 0)
+                    throw new System.InvalidOperationException("Не удалось подписать сборку macOS.");
+            }
         }
     }
 }
