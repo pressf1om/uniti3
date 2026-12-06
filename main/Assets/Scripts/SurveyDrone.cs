@@ -7,7 +7,7 @@ namespace LastDescent
     public sealed class SurveyDrone : MonoBehaviour
     {
         public bool Piloted => flightView != null;
-        public float Altitude => visual.position.y;
+        public float Altitude => visual.position.y-GroundAt(visual.position);
 
         NavMeshAgent agent;
         Transform visual;
@@ -15,6 +15,7 @@ namespace LastDescent
         Vector3[] waypoints;
         int current;
         Camera flightView;
+        Collider courseGround;
         Transform savedParent;
         Vector3 savedPosition;
         Quaternion savedRotation;
@@ -43,8 +44,9 @@ namespace LastDescent
             if (agent.isOnNavMesh) agent.SetDestination(waypoints[0]);
         }
 
-        public void TakeControl(Camera view)
+        public void TakeControl(Camera view,Collider ground)
         {
+            courseGround = ground;
             if (agent.isOnNavMesh) agent.isStopped = true;
             flightView = view;
             Transform cameraRoot = view.transform;
@@ -72,18 +74,28 @@ namespace LastDescent
 
             Vector2 move = Controls.Move;
             float lift = (keys.spaceKey.isPressed ? 1 : 0)-(keys.cKey.isPressed ? 1 : 0);
-            Vector3 step = (visual.right*move.x+visual.forward*move.y)*7f+Vector3.up*lift*4f;
+            float airspeed = keys.leftShiftKey.isPressed || keys.rightShiftKey.isPressed ? 25f : 9f;
             Vector3 position = visual.position;
-            Vector3 target = position+step*Time.deltaTime;
-            target.x = Mathf.Clamp(target.x,-17,17);
-            target.z = Mathf.Clamp(target.z,-16,16);
-            target.y = Mathf.Clamp(target.y,1.65f,8.5f);
+            Vector3 target = position+(visual.right*move.x+visual.forward*move.y)*(airspeed*Time.deltaTime);
+            target.x = Mathf.Clamp(target.x,-24,24);
+            target.z = Mathf.Clamp(target.z,-26,DescentRun.ScoutEntrance+DescentRun.FinishDistance+20);
+            float clearance = Mathf.Clamp(Altitude+lift*5f*Time.deltaTime,1.65f,18f);
+            target.y = GroundAt(target)+clearance;
             Vector3 displacement = target-position;
             float distance = displacement.magnitude;
             if (distance > .001f && Physics.SphereCast(position,.48f,displacement/distance,out RaycastHit hit,distance,
                     Physics.DefaultRaycastLayers,QueryTriggerInteraction.Ignore))
                 target = position+displacement/distance*Mathf.Max(0,hit.distance-.035f);
             visual.position = target;
+        }
+
+        float GroundAt(Vector3 position)
+        {
+            float distance = position.z-DescentRun.ScoutEntrance;
+            if (distance < 0 || courseGround == null) return 0;
+            var ray = new Ray(new Vector3(position.x,30f,position.z),Vector3.down);
+            return courseGround.Raycast(ray,out RaycastHit hit,150f) ? hit.point.y
+                : DescentRun.Height(distance)-DescentRun.Height(0);
         }
 
         public void ReturnToPatrol()

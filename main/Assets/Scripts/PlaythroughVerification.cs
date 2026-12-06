@@ -64,9 +64,29 @@ namespace LastDescent
             InputSystem.QueueStateEvent(keyboard,new KeyboardState());
             yield return null;
             Require(site.DroneAltitude > altitude+.5f,"drone ascends with Space");
-            yield return Capture("drone");
+            var pilot = site.Player.transform.Find("Пилот экспедиции");
+            Require(pilot != null && pilot.gameObject.activeInHierarchy && pilot.GetComponentInChildren<Renderer>() != null,
+                "the player has a visible model in drone view");
+            var airframe = game.View.transform.parent;
+            airframe.SetPositionAndRotation(playerPosition+new Vector3(0,3.8f,-7.8f),Quaternion.identity);
+            yield return Capture("drone-pilot");
+            Time.timeScale = 3;
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.Space));
+            yield return WaitFor(() => site.DroneAltitude > 11,"drone climbs above the rocks at the plateau edge");
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.W,Key.LeftShift));
+            yield return WaitFor(() => game.View.transform.position.z >= DescentRun.ScoutEntrance+32,
+                "drone crosses the plateau edge into the real descent track");
+            var course = GameObject.Find("Горный спуск").GetComponent<MeshCollider>();
+            Require(course != null && course.bounds.max.z > DescentRun.ScoutEntrance+DescentRun.FinishDistance,
+                "the full descent is present in the drone scene");
+            yield return Capture("drone-slope");
+            yield return WaitFor(() => game.View.transform.position.z >= DescentRun.ScoutEntrance+DescentRun.FinishDistance,
+                "drone can reach the weather station");
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+            Time.timeScale = 1;
+            yield return null;
             yield return Tap(keyboard,Key.G);
-            Require(!site.DronePiloted && game.View.transform.parent == site.Player.transform
+            Require(!site.DronePiloted && !pilot.gameObject.activeSelf && game.View.transform.parent == site.Player.transform
                 && Vector3.Distance(site.Player.transform.position,playerPosition)<.1f,"G restores the player camera and position");
             Vector3 startingPosition = drone.transform.position;
             var parts = FindObjectsByType<SledPart>(FindObjectsSortMode.None);

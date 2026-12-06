@@ -165,7 +165,7 @@ namespace LastDescent
             Box("Лента",Vector3.zero,new Vector3(1.012f,1.019f,.18f),ribbon,gift);
         }
 
-        public void Ridge()
+        public void Ridge(bool openDescent = false)
         {
             var random = new System.Random(102);
             for (int i = 0; i < 23; i++)
@@ -173,7 +173,10 @@ namespace LastDescent
                 float angle = i * Mathf.PI * 2 / 23;
                 float r = 106 + random.Next(35);
                 var center = new Vector3(Mathf.Cos(angle) * r, -26, Mathf.Sin(angle) * r + 22);
-                Peak(center, 21 + random.Next(25), 41 + random.Next(52), i * .91f, i % 2 == 0 ? Shade : Ice);
+                float width = 21 + random.Next(25);
+                float height = 41 + random.Next(52);
+                if (openDescent && center.z > 0 && Mathf.Abs(center.x) <= width + 32f) continue;
+                Peak(center, width, height, i * .91f, i % 2 == 0 ? Shade : Ice);
             }
         }
 

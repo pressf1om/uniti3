@@ -47,6 +47,8 @@ namespace LastDescent
         SetDesign art;
         CrashNetwork network;
         SurveyDrone drone;
+        Collider scoutCourse;
+        Transform pilot;
         VrHands vr;
         AudioSource wind;
         AudioSource effects;
@@ -68,7 +70,7 @@ namespace LastDescent
             art = design;
             View = camera;
             art.Light(camera);
-            art.Ridge();
+            art.Ridge(openDescent: !workshop && Expedition.Mode == ExpeditionMode.Solo);
             art.Box("Снежное плато",new Vector3(0,-.52f,1),new Vector3(55,1,55),art.Snow,null,true);
             art.Wreck(new Vector3(-3,0,4));
             var random = new System.Random(98);
@@ -205,8 +207,23 @@ namespace LastDescent
             if (pending >= 0 && Time.unscaledTime > pendingUntil) pending = -1;
             if (allowInput && CanFlyDrone && Keyboard.current?.gKey.wasPressedThisFrame == true)
             {
-                if (DronePiloted) drone.ReturnToPatrol();
-                else if (Held == null) drone.TakeControl(View);
+                if (DronePiloted)
+                {
+                    drone.ReturnToPatrol();
+                    pilot.gameObject.SetActive(false);
+                }
+                else if (Held == null)
+                {
+                    if (scoutCourse == null) scoutCourse = DescentRun.BuildScoutTerrain(art);
+                    if (pilot == null)
+                    {
+                        pilot = new GameObject("Пилот экспедиции").transform;
+                        pilot.SetParent(Player.transform,false);
+                        MakePilotVisual(pilot);
+                    }
+                    pilot.gameObject.SetActive(true);
+                    drone.TakeControl(View,scoutCourse);
+                }
                 else Notify("Положите деталь или установите её перед вылетом");
             }
             if (DronePiloted)
@@ -390,16 +407,27 @@ namespace LastDescent
             toastEnd = Time.unscaledTime + 2.6f;
         }
 
+        void MakePilotVisual(Transform figure)
+        {
+            art.Box("Куртка",new Vector3(0,1,0),new Vector3(.52f,.72f,.32f),art.Orange,figure);
+            art.Box("Капюшон",new Vector3(0,1.53f,0),new Vector3(.34f,.37f,.34f),art.Orange,figure);
+            art.Box("Очки",new Vector3(0,1.55f,.17f),new Vector3(.31f,.13f,.09f),art.Deep,figure);
+            art.Box("Штанины",new Vector3(0,.38f,0),new Vector3(.42f,.61f,.23f),art.Deep,figure);
+            foreach (int side in new[] { -1,1 })
+            {
+                art.Box("Рукав",new Vector3(side*.31f,.98f,.015f),new Vector3(.15f,.46f,.18f),art.Orange,figure)
+                    .transform.localRotation = Quaternion.Euler(0,0,side*8);
+                art.Box("Ботинок",new Vector3(side*.12f,.13f,.09f),new Vector3(.18f,.20f,.31f),art.Deep,figure);
+            }
+        }
+
         void ApplyPartner(PartnerPacket packet)
         {
             if (partner == null)
             {
                 partner = new GameObject("Напарник").transform;
                 partner.position = packet.Position;
-                art.Box("Куртка",new Vector3(0,1,0),new Vector3(.52f,.72f,.32f),art.Orange,partner);
-                art.Box("Капюшон",new Vector3(0,1.53f,0),new Vector3(.34f,.37f,.34f),art.Orange,partner);
-                art.Box("Очки",new Vector3(0,1.55f,.17f),new Vector3(.31f,.13f,.09f),art.Deep,partner);
-                art.Box("Штанины",new Vector3(0,.38f,0),new Vector3(.42f,.61f,.23f),art.Deep,partner);
+                MakePilotVisual(partner);
                 for (int i = 0; i < partnerCargo.Length; i++)
                     partnerCargo[i] = ExpeditionVisuals.Part(art,(SledPartKind)i,partner,new Vector3(.37f,1.1f,.64f));
             }

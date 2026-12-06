@@ -94,8 +94,14 @@ namespace LastDescent
             {
                 Fill(new Rect(28,25,265,69),Panel);
                 Write(new Rect(44,35,235,22),"ДРОН МЕТЕОСТАНЦИИ",14,Accent,true);
-                Write(new Rect(44,59,230,22),"Высота над плато   "+site.DroneAltitude.ToString("0.0")+" м",16,Ice);
-                CenterTag("WASD полёт    Мышь обзор    Пробел вверх    C вниз    G вернуться",height-54,644,14);
+                Write(new Rect(44,59,230,22),"Высота   "+site.DroneAltitude.ToString("0.0")+" м",16,Ice);
+                bool overCourse = site.View.transform.position.z >= DescentRun.ScoutEntrance-1f;
+                TrackPoint(site.View,DescentRun.ScoutTarget(overCourse),overCourse ? "МЕТЕОСТАНЦИЯ" : "СТАРТ ТРАССЫ");
+                Vector3 pilot = site.Player.transform.position+Vector3.up*2.12f;
+                if ((pilot-site.View.transform.position).sqrMagnitude < 32*32)
+                    TrackPoint(site.View,pilot,"ВЫ",pinToEdge:false);
+                CenterTag("WASD полёт    Мышь обзор    Shift ускорение    Пробел вверх    C вниз    G вернуться",
+                    height-54,810,14);
                 return;
             }
             Fill(new Rect(28,25,320,112),Panel);
@@ -128,9 +134,12 @@ namespace LastDescent
             CenterTag(controls,height-54,550,14);
         }
 
-        void TrackObjective(CrashSite site)
+        void TrackObjective(CrashSite site) => TrackPoint(site.View,site.Objective,site.ObjectiveLabel);
+
+        void TrackPoint(Camera camera,Vector3 target,string label,bool pinToEdge=true)
         {
-            Vector3 pos = site.View.WorldToViewportPoint(site.Objective);
+            Vector3 pos = camera.WorldToViewportPoint(target);
+            if (!pinToEdge && (pos.z <= 0 || pos.x < 0 || pos.x > 1 || pos.y < 0 || pos.y > 1)) return;
             float x = pos.x, y = pos.y;
             bool rear = pos.z <= 0;
             if (rear)
@@ -141,10 +150,11 @@ namespace LastDescent
             float cx = Mathf.Clamp(x*width,116,width-116);
             float cy = Mathf.Clamp((1-y)*height,155,height-107);
             string arrow = rear ? (x > .5f ? "› " : "‹ ") : "";
-            int distance = Mathf.RoundToInt(Vector3.Distance(site.View.transform.position,site.Objective));
+            int distance = Mathf.RoundToInt(Vector3.Distance(camera.transform.position,target));
+            float tagWidth = pinToEdge ? 194 : 88;
             Fill(new Rect(cx-2,cy-8,4,6),Accent);
-            Fill(new Rect(cx-97,cy,194,22),Panel);
-            Write(new Rect(cx-95,cy,190,22),arrow+site.ObjectiveLabel+"   "+distance+" м",12,Ice,true,TextAnchor.MiddleCenter);
+            Fill(new Rect(cx-tagWidth*.5f,cy,tagWidth,22),Panel);
+            Write(new Rect(cx-tagWidth*.5f+2,cy,tagWidth-4,22),arrow+label+"   "+distance+" м",12,Ice,true,TextAnchor.MiddleCenter);
         }
 
         void Downhill(DescentRun run)

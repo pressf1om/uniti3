@@ -6,6 +6,13 @@ namespace LastDescent
     public sealed class DescentRun : MonoBehaviour
     {
         public const float FinishDistance = 420;
+        internal const float ScoutEntrance = 28.5f;
+        internal static Vector3 ScoutTarget(bool station)
+        {
+            float distance = station ? FinishDistance+7 : 2;
+            return OnTrack(distance,0,1.2f)+ScoutOffset;
+        }
+        static Vector3 ScoutOffset => new(0,-Height(0)-.02f,ScoutEntrance);
         const float Lane = 7.7f;
         public float Distance { get; private set; }
         public float Speed { get; private set; }
@@ -55,7 +62,7 @@ namespace LastDescent
         {
             view = camera;
             art.Light(camera,true);
-            MakeTerrain(art);
+            MakeTerrain(art,Vector3.zero,-31f);
             var snow = new GameObject("Траектория саней");
             snow.transform.position = OnTrack(0,0,.09f);
             body = snow.AddComponent<Rigidbody>();
@@ -71,7 +78,7 @@ namespace LastDescent
         }
 
         static float Center(float z) => 6.4f*Mathf.Sin(z*.031f)+3.75f*Mathf.Sin(z*.061f);
-        static float Height(float z)
+        internal static float Height(float z)
         {
             if (z < 0) return 34;
             z = Mathf.Min(z,FinishDistance);
@@ -81,13 +88,14 @@ namespace LastDescent
         static Vector3 OnTrack(float z, float lateral, float height = 0)
             => new(Center(z)+lateral,Height(z)+height,z);
 
-        void MakeTerrain(SetDesign art)
+        internal static Collider BuildScoutTerrain(SetDesign art) => MakeTerrain(art,ScoutOffset,0,true);
+
+        static Collider MakeTerrain(SetDesign art,Vector3 offset,float terrainStart,bool scout=false)
         {
             var vertices = new List<Vector3>();
             var main = new List<int>();
             var shoulders = new List<int>();
             const int columns = 13;
-            const float terrainStart = -31f;
             const float rowSpacing = 4.5f;
             const float runout = 44f;
             int rows = Mathf.CeilToInt((FinishDistance+runout-terrainStart)/rowSpacing);
@@ -96,10 +104,10 @@ namespace LastDescent
                 float z = terrainStart+row*rowSpacing;
                 for (int col = 0; col < columns; col++)
                 {
-                    float offset = (col-6)*4.6f;
-                    float flank = Mathf.Max(0,Mathf.Abs(offset)-9.2f);
+                    float lateral = (col-6)*4.6f;
+                    float flank = Mathf.Max(0,Mathf.Abs(lateral)-9.2f);
                     float lift = flank*(.24f+.19f*Mathf.Sin(z*.067f+col*1.34f));
-                    vertices.Add(OnTrack(z,offset,lift));
+                    vertices.Add(offset+OnTrack(z,lateral,lift));
                     if (row == 0 || col == 0) continue;
                     int d = vertices.Count-1, c = d-1, b = d-columns, a = b-1;
                     var section = col >= 5 && col <= 8 ? main : shoulders;
@@ -111,21 +119,21 @@ namespace LastDescent
                     section.Add(d);
                 }
             }
-            art.GroundMesh("Горный спуск",vertices,new[] { main,shoulders },new[] { art.Snow,art.Shade },true);
+            var ground = art.GroundMesh("Горный спуск",vertices,new[] { main,shoulders },new[] { art.Snow,art.Shade },true);
             int peakPairs = Mathf.CeilToInt((FinishDistance+90)/18);
             for (int i = 0; i < peakPairs; i++)
             {
                 float z = i*18-23;
                 float y = Height(z);
-                art.Peak(new Vector3(-64-(i%3)*14,y-8,z),26+i%5*4,30+i%4*11,i*.75f,art.Ice);
-                art.Peak(new Vector3(65+(i%3)*13,y-11,z+6),28+i%4*7,37+i%5*11,i*.59f,art.Shade);
+                art.Peak(offset+new Vector3(-64-(i%3)*14,y-8,z),26+i%5*4,30+i%4*11,i*.75f,art.Ice);
+                art.Peak(offset+new Vector3(65+(i%3)*13,y-11,z+6),28+i%4*7,37+i%5*11,i*.59f,art.Shade);
             }
             for (int i = 0; i < Hazards.Length; ++i)
             {
                 Vector3 hazard = Hazards[i];
-                Vector3 p = OnTrack(hazard.z,hazard.x,-.12f);
+                Vector3 p = offset+OnTrack(hazard.z,hazard.x,-.12f);
                 float r = hazard.y;
-                art.Rock("Камень на трассе",p,new Vector3(r,r*.86f,r*.87f),art.Slate,i*79);
+                art.Rock("Камень на трассе",p,new Vector3(r,r*.86f,r*.87f),art.Slate,i*79,solid:scout);
                 art.Rock("Снег на камне",p+Vector3.up*r*.34f,new Vector3(r*.67f,r*.55f,r*.64f),art.Snow,i*79);
             }
             var random = new System.Random(375);
@@ -135,24 +143,25 @@ namespace LastDescent
                 bool gorge = z >= 322 && z < 399;
                 float side = (i%2==0 ? -1 : 1)*(11f+(float)random.NextDouble()*(gorge ? 4 : 9));
                 if (z > FinishDistance-18 && side > 0) continue;
-                Vector3 p = OnTrack(z,side,Mathf.Max(0,Mathf.Abs(side)-9)*.26f);
-                if (gorge) art.Rock("Скалы ущелья",p,new Vector3(2.8f,4.1f,3.4f),art.Slate,i*87);
+                Vector3 p = offset+OnTrack(z,side,Mathf.Max(0,Mathf.Abs(side)-9)*.26f);
+                if (gorge) art.Rock("Скалы ущелья",p,new Vector3(2.8f,4.1f,3.4f),art.Slate,i*87,solid:scout);
                 else if (i % 3 == 0 || z > 133) art.Tree(p,.8f+(float)random.NextDouble()*1.5f);
-                else art.Rock("Камни у склона",p,new Vector3(1.3f,.9f,1.5f),art.Slate,i*87);
+                else art.Rock("Камни у склона",p,new Vector3(1.3f,.9f,1.5f),art.Slate,i*87,solid:scout);
             }
             for (int z = 4; z < FinishDistance; z += 13)
             {
-                art.Flag(OnTrack(z,-8.45f),22);
-                art.Flag(OnTrack(z,8.45f),-20);
+                art.Flag(offset+OnTrack(z,-8.45f),22);
+                art.Flag(offset+OnTrack(z,8.45f),-20);
             }
             foreach(float side in new[] { -3.7f,3.7f })
-                art.Flag(OnTrack(112,side),0,true);
+                art.Flag(offset+OnTrack(112,side),0,true);
             foreach (float side in new[] { -2.1f,2.1f })
-                art.Flag(OnTrack(330,side),0,true);
-            art.Station(OnTrack(FinishDistance+7,0,.05f));
-            art.HolidayTree(OnTrack(FinishDistance+5,5.85f),4.6f);
-            art.Flag(OnTrack(FinishDistance,-3.3f),5,true);
-            art.Flag(OnTrack(FinishDistance,3.3f),-5,true);
+                art.Flag(offset+OnTrack(330,side),0,true);
+            art.Station(offset+OnTrack(FinishDistance+7,0,.05f));
+            art.HolidayTree(offset+OnTrack(FinishDistance+5,5.85f),4.6f);
+            art.Flag(offset+OnTrack(FinishDistance,-3.3f),5,true);
+            art.Flag(offset+OnTrack(FinishDistance,3.3f),-5,true);
+            return ground.GetComponent<Collider>();
         }
 
         void MakeRider(SetDesign art)
