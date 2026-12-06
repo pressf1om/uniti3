@@ -12,13 +12,13 @@ namespace LastDescent.Editor
         static readonly string[] Names = { "Menu","Crash","Descent","WorkshopVR" };
         const string Beacon = "Assets/Resources/BenchBeacon.controller";
 
-        [MenuItem("Последний спуск/Подготовить сцены")]
+        [MenuItem("Снежные покатушки/Подготовить сцены")]
         public static void Configure()
         {
             Directory.CreateDirectory("Assets/Scenes");
             Directory.CreateDirectory("Assets/Resources");
             PlayerSettings.companyName = "Last Descent";
-            PlayerSettings.productName = "Last Descent";
+            PlayerSettings.productName = "Снежные покатушки";
             PlayerSettings.bundleVersion = "1.0.0";
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.resizableWindow = true;
@@ -51,7 +51,7 @@ namespace LastDescent.Editor
                 if (!File.Exists(path))
                 {
                     var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single);
-                    new GameObject("Последний спуск").AddComponent<LastDescentGame>();
+                    new GameObject("Снежные покатушки").AddComponent<LastDescentGame>();
                     EditorSceneManager.SaveScene(scene,path);
                 }
                 scenes[i] = new EditorBuildSettingsScene(path,true);
@@ -75,11 +75,11 @@ namespace LastDescent.Editor
             controller.AddMotion(clip);
         }
 
-        [MenuItem("Последний спуск/Собрать macOS")]
-        public static void Mac() => Build(BuildTarget.StandaloneOSX,"Builds/macOS/LastDescent.app",false);
+        [MenuItem("Снежные покатушки/Собрать macOS")]
+        public static void Mac() => Build(BuildTarget.StandaloneOSX,"Builds/macOS/Снежные покатушки.app",false);
 
-        [MenuItem("Последний спуск/Собрать Windows (OpenXR)")]
-        public static void Windows() => Build(BuildTarget.StandaloneWindows64,"Builds/Windows/LastDescent.exe",false);
+        [MenuItem("Снежные покатушки/Собрать Windows (OpenXR)")]
+        public static void Windows() => Build(BuildTarget.StandaloneWindows64,"Builds/Windows/SnowRides.exe",false);
 
         public static void VerifyAndMac()
         {

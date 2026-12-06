@@ -51,8 +51,8 @@ namespace LastDescent
             GUI.color = Color.white;
             Fill(new Rect(64,70,46,4),Accent);
             Write(new Rect(64,83,428,26),"ГОРНАЯ ЭКСПЕДИЦИЯ",15,Accent,true);
-            Write(new Rect(61,111,540,83),"Последний",70,Ice,true);
-            Write(new Rect(61,180,540,83),"спуск",70,Ice,true);
+            Write(new Rect(61,111,540,83),"Снежные",70,Ice,true);
+            Write(new Rect(61,180,540,83),"покатушки",70,Ice,true);
             switch(Game.MenuPage)
             {
                 case 1:
@@ -71,8 +71,8 @@ namespace LastDescent
                     if (Button(new Rect(65,525,350,45),"Назад")) Game.MenuPage = 0;
                     break;
                 default:
-                    Write(new Rect(65,276,492,27),"Самолёт разбился. Станция ещё на связи.",19,Ice);
-                    Write(new Rect(65,304,504,27),"Соберите сани и доберитесь до неё.",19,Muted);
+                    Write(new Rect(65,276,492,27),"Соберите сани у верстака.",19,Ice);
+                    Write(new Rect(65,304,504,27),"Впереди спуск к метеостанции.",19,Muted);
                     if (Button(new Rect(65,365,350,55),"Начать экспедицию",true)) Expedition.Begin(ExpeditionMode.Solo,"");
                     if (Button(new Rect(65,430,350,47),"Совместная сборка")) Game.MenuPage = 1;
                     if (Button(new Rect(65,484,350,47),"Мастерская VR")) Expedition.Begin(ExpeditionMode.VR,"");
