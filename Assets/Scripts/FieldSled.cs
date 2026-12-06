@@ -8,14 +8,13 @@ namespace LastDescent
         public static readonly Vector3 Gate = new(12,.12f,27);
         public bool Dragging { get; private set; }
         public bool Passenger { get; private set; }
-        public bool Pushed { get; private set; }
-        public float Speed => body.linearVelocity.magnitude;
         public bool AtGate => Vector3.Distance(body.position,Gate) < 3.75f;
         public Vector3 Position => body.position;
         Transform walker;
         Rigidbody body;
         LineRenderer rope;
-        Vector3 pullPoint;
+        Vector3 lastWalkerPosition;
+        Vector3 pullDirection;
 
         public void Begin(SetDesign art,Transform player)
         {
@@ -28,6 +27,7 @@ namespace LastDescent
             body.constraints = RigidbodyConstraints.FreezeRotationX|RigidbodyConstraints.FreezeRotationZ;
             var box = gameObject.AddComponent<BoxCollider>();
             box.center = new Vector3(0,.14f,0);
+            Physics.IgnoreCollision(box,walker.GetComponent<CharacterController>());
             box.size = new Vector3(1.04f,.4f,2.35f);
             ExpeditionVisuals.Sled(art,Vector3.zero,transform,true);
             rope = gameObject.AddComponent<LineRenderer>();
@@ -41,8 +41,11 @@ namespace LastDescent
         public void SetDragging(bool value)
         {
             Dragging = value;
-            Pushed = false;
             rope.enabled = value;
+            if (!value) return;
+            lastWalkerPosition = walker.position;
+            pullDirection = Vector3.ProjectOnPlane(walker.position-body.position,Vector3.up).normalized;
+            if (pullDirection == Vector3.zero) pullDirection = walker.forward;
         }
 
         public void AttachBoost(SetDesign art)
@@ -53,7 +56,7 @@ namespace LastDescent
 
         public void Turn(float direction)
         {
-            if (Dragging || Pushed) return;
+            if (Dragging) return;
             body.MoveRotation(body.rotation*Quaternion.Euler(0,direction*96*Time.deltaTime,0));
         }
 
@@ -63,19 +66,14 @@ namespace LastDescent
             body.mass = 43;
         }
 
-        public void Push()
-        {
-            if (!AtGate || Dragging || !Passenger) return;
-            body.rotation = Quaternion.identity;
-            body.linearVelocity = new Vector3(0,0,4.4f);
-            Pushed = true;
-        }
-
         void FixedUpdate()
         {
             if (!Dragging) return;
-            Vector3 forward = Vector3.ProjectOnPlane(walker.forward,Vector3.up).normalized;
-            pullPoint = walker.position-forward*2.8f;
+            Vector3 movement = Vector3.ProjectOnPlane(walker.position-lastWalkerPosition,Vector3.up);
+            lastWalkerPosition = walker.position;
+            if (movement.sqrMagnitude > .0001f)
+                pullDirection = Vector3.RotateTowards(pullDirection,movement.normalized,7f*Time.fixedDeltaTime,0);
+            Vector3 pullPoint = walker.position-pullDirection*2.45f;
             var offset = pullPoint-body.position;
             offset.y = 0;
             float tension = Mathf.Max(0,offset.magnitude-.34f);

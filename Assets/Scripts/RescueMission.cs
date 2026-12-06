@@ -14,8 +14,9 @@ namespace LastDescent
         public static readonly Vector3 BarricadeSupplies = new(-8.1f,0,-4.1f);
         static readonly Vector3 Cargo = new(-1.1f,0,6.4f);
         public static readonly Vector3 BoosterPoint = new(10.25f,0,17.7f);
-        static readonly Vector3[] FlareSupply = {new(-8.1f,0,8.7f),new(-16.9f,0,19.12f),new(11.6f,0,22.6f)};
+        static readonly Vector3[] FlareSupply = {new(-8.1f,0,8.7f),new(-16.9f,0,19.12f),new(11.6f,0,22.6f),new(13.9f,0,7.2f),new(13.9f,0,15.5f)};
         static readonly Vector3[] Rations = {new(-2.8f,0,-9f),new(-15.9f,0,19.1f),new(5.9f,0,16.2f)};
+        public static readonly Vector3 PastWorkbench = new(11.8f,0,-4.9f);
         static readonly Vector3 CampRest = new(6.1f,.07f,-3.6f);
         static readonly Vector3[] WoodPiles = { new(3.7f,0,-10.7f),new(-9,0,7),new(-24,0,21) };
         static readonly int[] Frequency = { 2, 1, 3 };
@@ -33,7 +34,9 @@ namespace LastDescent
         public float VisionReveal { get; private set; }
         public bool FlaresAvailable => flareFound;
         public float Exposure { get; private set; }
-        public int Flares { get; private set; } = 20;
+        public const int FlareCapacity = 60;
+        const int FlareRefill = 24;
+        public int Flares { get; private set; } = 40;
         public int Snacks { get; private set; }
         public int Injections { get; private set; } = 2;
         public float DigProgress => digTime/.72f;
@@ -48,7 +51,7 @@ namespace LastDescent
         public string Subtitle => Time.time < subtitleEnd ? subtitle : "";
         public string CraftPrompt(SledPart part) => "Держите E · "+Instructions[(int)part.Kind];
         public string Status => !HasFlashlight ? "НАЙДИТЕ ФОНАРИК"
-            : Sled != null ? (Sled.Passenger ? "ДОСТАВЬТЕ МИРАЕТОВА К СПУСКУ" : "УЛОЖИТЕ МИРАЕТОВА В САНИ")
+            : Sled != null ? (Sled.Passenger ? "ДОСТАВЬТЕ САНИ К СПУСКУ" : "УЛОЖИТЕ МИРАЕТОВА В САНИ")
             : !litOnce && !spoke ? "РАЗВЕДИТЕ КОСТЁР У ОБЛОМКОВ"
             : !spoke ? "НАЙДИТЕ МИРАЕТОВА В РАДИОБУДКЕ"
             : !SignalSent ? "ПЕРЕДАЙТЕ СИГНАЛ БЕДСТВИЯ"
@@ -69,6 +72,7 @@ namespace LastDescent
         Light torch;
         Light radioLight;
         TextMesh radioDisplay;
+        bool startingDescent;
         AudioSource audioSource;
         Transform flashlightModel;
         GameObject barricade;
@@ -290,13 +294,6 @@ namespace LastDescent
                     Mathf.Abs(z - (x * -.81f + 2.1f)) < 2.0f) continue;
                 art.Tree(new Vector3(x,-.08f,z),1.12f+i%6*.38f);
             }
-            for (int i=0;i<5;i++)
-            {
-                float x = 12-3.2f*i;
-                float z = 23.4f-2.05f*i;
-                art.Flag(new Vector3(x,0,z),15,false);
-                SetDesign.Lamp("Маршрут к спуску",new Vector3(x,1.10f,z),"E9B46E",2.1f,5.3f);
-            }
             for (int i=-1;i<=1;i+=2)
             {
                 float x = FieldSled.Gate.x+i*2.7f;
@@ -307,7 +304,6 @@ namespace LastDescent
                     new Vector3(2.65f,0,0),null,ImportedModels.Textured("Survival/Textures/colormap",.12f));
             }
             art.Box("Разметка старта",FieldSled.Gate+Vector3.down*.125f,new Vector3(4.65f,.025f,1.27f),art.Ice);
-            WorldText("СПУСК",FieldSled.Gate+new Vector3(0,1.42f,1),.025f,SetDesign.Hex("FFE5A8"));
         }
 
         TextMesh WorldText(string label,Vector3 position,float size,Color tint)
@@ -327,7 +323,15 @@ namespace LastDescent
 
         public void Step(bool allowInput,bool crafting)
         {
-            if (!allowInput) return;
+            if (!allowInput || startingDescent) return;
+            if (Sled != null && Sled.Passenger && Sled.AtGate && Near(FieldSled.Gate,1.65f))
+            {
+                startingDescent = true;
+                Expedition.Installed = Expedition.Complete;
+                Expedition.LaunchSpeed = 4.4f;
+                SceneManager.LoadScene("Descent");
+                return;
+            }
             var keys = Keyboard.current;
             if (HasFlashlight && keys?.fKey.wasPressedThisFrame == true) torch.enabled = !torch.enabled;
             if (flareFound && Mouse.current?.leftButton.wasPressedThisFrame == true) SignalFlare();
@@ -432,11 +436,20 @@ namespace LastDescent
                 Vision=Mathf.MoveTowards(Vision,0,dt*1.47f);
                 if (Vision<=0) VisionReveal=0;
             }
-            if (Time.time >= safeUntil && (Warmth <= 0 || stalker != null && stalker.Caught(site.Player.transform)))
-                Recover(Warmth > 0);
+            if (Time.time >= safeUntil)
+            {
+                bool caught = stalker != null && stalker.Caught(site.Player.transform);
+                if (Sled == null && (Warmth <= 0 || caught)) Recover(Warmth > 0);
+                else if (caught)
+                {
+                    safeUntil = Time.time+8;
+                    stalker.Repel();
+                    Say("Существо отступило. ЛКМ · сигнальная ракета.",3);
+                }
+            }
             UpdateCrew(dt);
             if (Sled != null && Sled.Position.y < -1) Sled.Recover();
-            site.Player.MoveScale = Sled != null && Sled.Dragging ? .59f : Warmth < .25f || Vision > .5f ? .82f : 1f;
+            site.Player.MoveScale = (Sled != null && Sled.Dragging) || Warmth < .25f || Vision > .5f ? .82f : 1f;
         }
 
         void BeginVision()
@@ -521,19 +534,26 @@ namespace LastDescent
                 return true;
             }
             if (!HasFlashlight) return false;
+            if (startingDescent) return true;
+            if (Sled != null && Sled.Dragging)
+            {
+                Sled.SetDragging(false);
+                return true;
+            }
             if (!chargedModule && flareFound && Near(Cargo,1.85f))
             {
                 chargedModule = true;
                 Say("Найден световой модуль. Вспышка теперь отпугивает существ шире.",5.1f);
                 return true;
             }
-            if (flareFound && Flares < 20)
+            if (flareFound && Flares < FlareCapacity)
                 for (int i=0;i<FlareSupply.Length;i++)
                     if (flareBoxes[i].activeSelf && Near(FlareSupply[i],1.65f))
                     {
-                        Flares = Mathf.Min(20,Flares+8);
+                        int added = Mathf.Min(FlareRefill,FlareCapacity-Flares);
+                        Flares += added;
                         flareBoxes[i].SetActive(false);
-                        Say("В коробке восемь сигнальных патронов.");
+                        Say("Сигнальные патроны: +"+added+".");
                         return true;
                     }
             if (AssemblyAllowed && boosterModel.activeSelf && Near(BoosterPoint,1.55f))
@@ -581,11 +601,6 @@ namespace LastDescent
                 Say("Найден паёк · H съесть",3.2f);
                 return true;
             }
-            if (Sled != null && Sled.Dragging)
-            {
-                Sled.SetDragging(false);
-                return true;
-            }
             if (Sled != null && Near(Sled.Position,3.45f))
             {
                 if (!Sled.Passenger && ReadyPassenger())
@@ -596,28 +611,9 @@ namespace LastDescent
                     survivor.localRotation = Quaternion.Euler(-66,0,0);
                     survivor.localScale = Vector3.one*.78f;
                     Expedition.RescuingCrew = true;
-                    Say("Мираетов: «Станция ждёт нас. Продержись до её огней».",6);
+                    Say("Выход за верстаком. Возьмите верёвку и идите по указателю. Спуск начнётся сам.",7);
                 }
-                else if (Sled.Pushed && Sled.Speed > .30f)
-                {
-                    Expedition.Installed = Expedition.Complete;
-                    Expedition.LaunchSpeed = Sled.Speed;
-                    SceneManager.LoadScene("Descent");
-                }
-                else if (Sled.AtGate && Sled.Passenger)
-                {
-                    if (site.Player.transform.position.z>Sled.Position.z+.46f)
-                    {
-                        Say("Обойдите сани и встаньте сзади.");
-                        return true;
-                    }
-                    stalker?.Appear(FieldSled.Gate+new Vector3(-3.45f,0,-6.2f));
-                    safeUntil = Time.time+3;
-                    Sled.Push();
-                    Say("Мираетов: «Сзади! Прыгай!»",3);
-                }
-                else
-                    Sled.SetDragging(!Sled.Dragging);
+                else Sled.SetDragging(true);
                 return true;
             }
             if (Sled != null && Near(FieldSled.Start,3) && !Near(Sled.Position,4))
@@ -693,9 +689,10 @@ namespace LastDescent
         {
             if (!HasFlashlight)
                 return Near(Flashlight,2.08f) && FacingFlashlight() ? "E · поднять фонарик" : "Развернитесь к мигающему огоньку";
+            if (Sled != null && Sled.Dragging) return "E · опустить сани";
             if (holdingBooster && Sled != null && Near(Sled.Position,3.45f) && !Sled.Dragging) return "E · закрепить ускоритель на санях";
             if (AssemblyAllowed && boosterModel.activeSelf && Near(BoosterPoint,1.55f)) return "E · взять аварийный ускоритель";
-            if (flareFound && Flares < 20)
+            if (flareFound && Flares < FlareCapacity)
                 for (int i=0;i<FlareSupply.Length;i++)
                     if (flareBoxes[i].activeSelf && Near(FlareSupply[i],1.65f)) return "E · взять сигнальные патроны";
             if (!chargedModule && flareFound && Near(Cargo,1.85f)) return "E · взять световой модуль рядом с грузом";
@@ -707,13 +704,9 @@ namespace LastDescent
                 if (rations[i].activeSelf && Near(Rations[i],1.55f)) return "E · забрать паёк";
             if (Sled != null)
             {
-                if (Sled.Dragging) return "E · опустить сани";
                 if (Near(Sled.Position,3.45f))
                 {
                     if (!Sled.Passenger && ReadyPassenger()) return "E · уложить Мираетова";
-                    if (Sled.Pushed && Sled.Speed > .30f) return "E · запрыгнуть в сани";
-                    if (Sled.AtGate && Sled.Passenger) return site.Player.transform.position.z>Sled.Position.z+.46f
-                        ? "Обойдите сани сзади" : "E · толкнуть сани";
                     return "E · взять верёвку и тащить";
                 }
                 if (Near(FieldSled.Start,3) && !Near(Sled.Position,4)) return "E · подтянуть сани к верстаку";
@@ -754,8 +747,12 @@ namespace LastDescent
             }
             if (Sled != null)
             {
-                position = Sled.Dragging ? (Sled.Passenger ? FieldSled.Gate : CampRest) : Sled.Position;
-                label = Sled.Dragging ? (Sled.Passenger ? "СТАРТ СПУСКА" : "МИРАЕТОВ") : "САНИ";
+                bool towardExit = Sled.Passenger;
+                bool towardCrew = Sled.Dragging && !Sled.Passenger;
+                Vector3 player = site.Player.transform.position;
+                bool skirtWorkbench = towardExit && player.x < 11.4f && player.z < -2.9f;
+                position = skirtWorkbench ? PastWorkbench : towardExit ? FieldSled.Gate : towardCrew ? CampRest : Sled.Position;
+                label = towardExit ? "ДО СПУСКА" : towardCrew ? "МИРАЕТОВ" : "САНИ";
                 return true;
             }
             position = Vector3.zero;
@@ -768,7 +765,9 @@ namespace LastDescent
             if (Sled != null) return;
             Sled = new GameObject("Сани, собранные на верстаке").AddComponent<FieldSled>();
             Sled.Begin(art,site.Player.transform);
-            Say("Сани на снегу. Подтащите их к Мираетову у лагеря.",6);
+            flareFound = true;
+            Flares = Mathf.Max(Flares,40);
+            Say("Сани готовы. Подтащите их к Мираетову у костра. У верстака взята ракетница и запас патронов.",7);
         }
 
         bool FacingFlashlight()

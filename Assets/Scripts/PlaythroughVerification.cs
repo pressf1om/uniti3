@@ -78,9 +78,9 @@ namespace LastDescent
             Require(mission.FireLit && mission.Fuel == 0,"lit campfire from gathered wood");
             MoveWalker(site,RescueMission.Shelter+Vector3.back,RescueMission.Shelter+Vector3.up);
             Use(site);
-            Require(mission.FlaresAvailable && mission.Flares == 20,"found flare gun in the fuselage");
+            Require(mission.FlaresAvailable && mission.Flares == 40,"found flare gun in the fuselage");
             typeof(RescueMission).GetMethod("SignalFlare",BindingFlags.Instance|BindingFlags.NonPublic)?.Invoke(mission,null);
-            Require(mission.Flares == 19,"flare uses one charge");
+            Require(mission.Flares == 39,"flare uses one charge");
             MoveWalker(site,RescueMission.Crew+Vector3.back*.7f,RescueMission.Crew+Vector3.up);
             Use(site);
             MoveWalker(site,RescueMission.Radio+Vector3.back*.8f,RescueMission.Radio+Vector3.up);
@@ -130,7 +130,6 @@ namespace LastDescent
                 yield return null;
                 Require(site.Held == null,"worked material on the bench: "+part.Label);
             }
-            InputSystem.RemoveDevice(keyboard);
             Require(site.Complete && mission.Sled != null,"assembled a physical field sled");
             var sled = mission.Sled;
             typeof(RescueMission).GetField("safeUntil",BindingFlags.NonPublic|BindingFlags.Instance)?.SetValue(mission,Time.time+70f);
@@ -139,43 +138,44 @@ namespace LastDescent
             MoveWalker(site,sled.Position+Vector3.back*2,sled.Position+Vector3.up*.2f);
             Use(site);
             Require(sled.Dragging,"attached pull rope "+sled.Position+" / "+site.Player.transform.position+" / "+site.Hint);
-            var loading = new Vector3(6.2f,.08f,-.4f);
-            MoveWalker(site,loading,loading+Vector3.forward*3);
             Time.timeScale = 2.5f;
-            yield return Await(() => Vector3.Distance(sled.Position,new Vector3(6.2f,0,-3.2f)) < 1.2f,"sled can be dragged to camp",8);
+            yield return WalkTo(site,keyboard,new Vector3(11.3f,0,-4.9f));
+            yield return WalkTo(site,keyboard,new Vector3(6.2f,0,-4.9f));
+            yield return Await(() => Vector3.Distance(sled.Position,new Vector3(6.1f,0,-3.6f)) < 4.8f,
+                "sled can be dragged to camp",8);
             Use(site);
             Use(site);
             Require(sled.Passenger,"loaded Mirayetov on the sled");
             Use(site);
             Require(sled.Dragging,"started dragging loaded sled");
-            var gateWalk = FieldSled.Gate+Vector3.forward*2.63f;
-            var from = site.Player.transform.position;
-            var exitCamp = new Vector3(10.7f,.08f,5.2f);
-            foreach (Vector3 waypoint in new[] { exitCamp,gateWalk })
-            {
-                for(float t=0;t<1;t+=Time.deltaTime/8.4f)
-                {
-                    Vector3 along=Vector3.Lerp(from,waypoint,t);
-                    MoveWalker(site,along,along+Vector3.forward*2.8f);
-                    yield return null;
-                }
-                from=waypoint;
-            }
-            MoveWalker(site,gateWalk,gateWalk+Vector3.forward*3);
-            float gateDeadline=Time.realtimeSinceStartup+8;
-            while (!sled.AtGate && Time.realtimeSinceStartup<gateDeadline) yield return null;
-            Require(sled.AtGate,"dragged sled all the way to the slope "+sled.Position+" / "+sled.Dragging);
+            Require(mission.Goal(out var exit,out var label) && exit == RescueMission.PastWorkbench && label == "ДО СПУСКА",
+                "exit remains the navigation target when hauling loaded sled");
+            var stalker = FindAnyObjectByType<SnowStalker>();
+            var atLoading = site.Player.transform.position;
+            site.Player.AimAt(atLoading+Vector3.forward*5+Vector3.up*1.66f);
+            stalker.Appear(atLoading+Vector3.back*1.4f);
+            stalker.Step(site.Player.transform,site.View,false,false,Vector3.zero,true);
+            Require(stalker.Caught(site.Player.transform),"creature reaches player while hauling");
+            typeof(RescueMission).GetField("safeUntil",BindingFlags.NonPublic|BindingFlags.Instance)?.SetValue(mission,0f);
+            mission.Step(true,false);
+            Require(site.Player.transform.position == atLoading && sled.Dragging && sled.Passenger,
+                "attack leaves walker and sled progress in place");
+            stalker.Appear(atLoading+Vector3.back*3);
+            stalker.Step(site.Player.transform,site.View,false,false,Vector3.zero,true);
+            Require(stalker.Hunting,"creature hunts from behind");
+            typeof(RescueMission).GetMethod("SignalFlare",BindingFlags.Instance|BindingFlags.NonPublic)?.Invoke(mission,null);
+            Require(!stalker.Hunting && mission.Flares == 39,"close flare repels a creature behind the player");
+            yield return Capture("sled-distance");
+            yield return WalkTo(site,keyboard,RescueMission.PastWorkbench);
+            Require(mission.Goal(out exit,out label) && exit == FieldSled.Gate, "exit arrow points past the workbench toward the descent");
+            yield return WalkTo(site,keyboard,new Vector3(12,0,5.2f));
+            yield return WalkTo(site,keyboard,FieldSled.Gate);
+            InputSystem.RemoveDevice(keyboard);
             Time.timeScale = 1;
-            yield return Capture("launch");
-            Use(site);
-            MoveWalker(site,sled.Position + Vector3.back*1.53f,sled.Position);
-            Use(site);
-            Require(sled.Pushed && sled.Speed > 0,"manual shove imparts physical speed");
-            Use(site);
-            yield return Await(() => SceneManager.GetActiveScene().name == "Descent","player boards moving sled",10);
+            yield return Await(() => SceneManager.GetActiveScene().name == "Descent","reaching the exit starts descent without E",10);
             game = FindAnyObjectByType<LastDescentGame>();
             var run = game.Descent;
-            Require(Expedition.RescuingCrew && run.Field && Expedition.LaunchSpeed > 0,"passenger and push speed transfer");
+            Require(Expedition.RescuingCrew && run.Field && Expedition.LaunchSpeed > 0,"passenger and launch speed transfer");
             yield return Capture("descent");
             game.enabled = false;
             float expires = Time.realtimeSinceStartup+42;
@@ -284,6 +284,24 @@ namespace LastDescent
             float deadline = Time.realtimeSinceStartup+seconds;
             while (!predicate() && Time.realtimeSinceStartup < deadline) yield return null;
             Require(predicate(),caption);
+        }
+
+        static IEnumerator WalkTo(CrashSite site,Keyboard keyboard,Vector3 target)
+        {
+            site.Player.AimAt(target+Vector3.up*1.66f);
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.W));
+            float deadline = Time.realtimeSinceStartup+10;
+            string scene = SceneManager.GetActiveScene().name;
+            while (SceneManager.GetActiveScene().name == scene && Time.realtimeSinceStartup < deadline)
+            {
+                Vector3 delta = target-site.Player.transform.position;
+                delta.y = 0;
+                if (delta.sqrMagnitude < .5f*.5f) break;
+                yield return null;
+            }
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+            Require(Time.realtimeSinceStartup < deadline,"walked to "+target);
+            yield return null;
         }
 
         static void MoveWalker(CrashSite site,Vector3 position,Vector3 target)

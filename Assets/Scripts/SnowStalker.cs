@@ -30,8 +30,8 @@ namespace LastDescent
             if (!active || !agent.isOnNavMesh) return;
             float distance = Vector3.Distance(player.position,transform.position);
             bool exposed = Vector3.Dot(camera.transform.forward,(transform.position+Vector3.up*1.6f-camera.transform.position).normalized) > .955f;
-            if (distance < 10 && flashlight && exposed) retreat = 1.3f;
-            if (fire && Vector3.Distance(transform.position,firePlace) < 7.3f) retreat = 1.4f;
+            if (distance < 10 && flashlight && exposed) retreat = Mathf.Max(retreat,1.3f);
+            if (fire && Vector3.Distance(transform.position,firePlace) < 7.3f) retreat = Mathf.Max(retreat,1.4f);
             retreat = Mathf.Max(0,retreat-Time.deltaTime);
             bool nearFire = fire && Vector3.Distance(player.position,firePlace) < 6.25f;
             Hunting = !sheltered && !nearFire && retreat == 0 && (distance < (flashlight ? 20f : 9.8f) || Hunting && distance < 25);
@@ -58,9 +58,13 @@ namespace LastDescent
         public void RepelLight(Vector3 origin,Vector3 facing,bool boosted)
         {
             Vector3 offset = transform.position+Vector3.up*1.7f-origin;
-            if (offset.magnitude > (boosted ? 26 : 17)) return;
-            if (Vector3.Dot(offset.normalized,facing) < (boosted ? .22f : .62f)) return;
+            float distance = offset.magnitude;
+            bool close = distance <= 11f;
+            bool inBeam = distance <= (boosted ? 30f : 22f) &&
+                Vector3.Dot(offset.normalized,facing) >= (boosted ? .15f : .46f);
+            if (!close && !inBeam) return;
             Repel();
+            retreat = 11;
         }
 
         public void Repel()

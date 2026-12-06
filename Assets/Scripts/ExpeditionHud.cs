@@ -141,7 +141,7 @@ namespace LastDescent
             if (mission.FlaresAvailable)
                 Fill(new Rect(width-260,121,232,31),Panel);
             if (mission.FlaresAvailable)
-                Write(new Rect(width-244,125,200,22),"РАКЕТНИЦА   "+mission.Flares+" / 20",13,Accent,true);
+                Write(new Rect(width-244,125,200,22),"РАКЕТНИЦА   "+mission.Flares+" / "+RescueMission.FlareCapacity,13,Accent,true);
             if (mission.Exposure > .42f)
                 CenterTag("Датчик груза трещит · отойдите",139,369,14);
             if (mission.AssemblyAllowed && mission.Sled == null)
@@ -152,8 +152,17 @@ namespace LastDescent
             }
             if (Game.Paused) return;
             Fill(new Rect(width*.5f-3,height*.5f-1,6,2),new Color(.87f,.91f,1,.59f));
-            if (mission.HasFlashlight && site.Hint == "") TrackObjective(site);
-            else if (site.Hint != "") CenterTag(site.Hint,height*.5f+38,484,16);
+            if (mission.HasFlashlight && (site.Hint == "" || mission.Sled != null))
+                TrackObjective(site,mission.Sled != null);
+            if (site.Hint != "") CenterTag(site.Hint,height*.5f+38,484,16);
+            if (mission.Sled != null && mission.Sled.Passenger)
+            {
+                string routeHint = mission.Sled.Dragging || mission.Sled.AtGate
+                    ? "Спуск начнётся автоматически у метки"
+                    : "У саней нажмите E · взять верёвку";
+                Fill(new Rect(28,121,460,34),Panel);
+                Write(new Rect(46,125,424,25),routeHint,14,Ice);
+            }
             float progress = Mathf.Max(mission.CraftProgress,mission.DigProgress);
             if (progress > 0)
             {
@@ -254,7 +263,7 @@ namespace LastDescent
             CenterTag("WASD ходьба    Shift бег    E действие    Esc пауза",height-54,480,14);
         }
 
-        void TrackObjective(CrashSite site)
+        void TrackObjective(CrashSite site,bool sledRoute=false)
         {
             Vector3 pos = site.View.WorldToViewportPoint(site.Objective);
             float x = pos.x, y = pos.y;
@@ -265,10 +274,14 @@ namespace LastDescent
                 y = .49f;
             }
             float cx = Mathf.Clamp(x*width,116,width-116);
-            float cy = Mathf.Clamp((1-y)*height,155,height-107);
-            string arrow = rear ? (x > .5f ? "› " : "‹ ") : "";
-            int distance = Mathf.RoundToInt(Vector3.Distance(site.View.transform.position,site.Objective));
-            Fill(new Rect(cx-2,cy-8,4,6),Accent);
+            float cy = Mathf.Clamp((1-y)*height,170,sledRoute ? height*.5f-26 : height-107);
+            string arrow = rear || x < .08f || x > .92f ? (x > .5f ? "→ " : "← ") : sledRoute ? "◆ " : "";
+            bool towardDescent = site.Survival?.Sled?.Passenger == true;
+            Vector3 target = towardDescent ? FieldSled.Gate : site.Objective;
+            Vector3 offset = target-site.Player.transform.position;
+            if (sledRoute) offset.y = 0;
+            int distance = Mathf.RoundToInt(offset.magnitude);
+            Fill(new Rect(cx-2,cy-8,4,6),sledRoute ? Ice : Accent);
             Fill(new Rect(cx-97,cy,194,22),Panel);
             Write(new Rect(cx-95,cy,190,22),arrow+site.ObjectiveLabel+"   "+distance+" м",12,Ice,true,TextAnchor.MiddleCenter);
         }
