@@ -6,6 +6,7 @@ namespace LastDescent
     public sealed class Walker : MonoBehaviour
     {
         public Camera View { get; private set; }
+        public float MoveScale { get; set; } = 1;
         public float Stamina { get; private set; } = 1;
         CharacterController controller;
         float vertical;
@@ -27,6 +28,23 @@ namespace LastDescent
             view.transform.localPosition = new Vector3(0,1.66f,0);
         }
 
+        public void ReturnTo(Vector3 position)
+        {
+            controller.enabled = false;
+            transform.position = position;
+            vertical = 0;
+            controller.enabled = true;
+        }
+
+        public void AimAt(Vector3 target)
+        {
+            Vector3 delta = target-View.transform.position;
+            Vector3 horizontal = Vector3.ProjectOnPlane(delta,Vector3.up);
+            if (horizontal.sqrMagnitude > .0001f) transform.rotation = Quaternion.LookRotation(horizontal);
+            pitch = -Mathf.Atan2(delta.y,horizontal.magnitude)*Mathf.Rad2Deg;
+            View.transform.localRotation = Quaternion.Euler(pitch,0,0);
+        }
+
         public void Walk()
         {
             var keyboard = Keyboard.current;
@@ -43,7 +61,7 @@ namespace LastDescent
             if (grounded && vertical < 0) vertical = -2;
             if (grounded && keyboard.spaceKey.wasPressedThisFrame) vertical = 4.4f;
             vertical -= 13f*Time.deltaTime;
-            Vector3 horizontal = (transform.right*axis.x + transform.forward*axis.y)*(running ? 7f : 4.5f);
+            Vector3 horizontal = (transform.right*axis.x + transform.forward*axis.y)*(running ? 7f : 4.5f)*MoveScale;
             controller.Move((horizontal + Vector3.up*vertical)*Time.deltaTime);
             float bob = 0;
             if (grounded && axis.sqrMagnitude > .02f)
@@ -55,9 +73,7 @@ namespace LastDescent
             View.transform.localRotation = Quaternion.Euler(pitch,0,bob*-12);
             if (transform.position.y < -3)
             {
-                controller.enabled = false;
-                transform.position = new Vector3(0,.2f,-12);
-                controller.enabled = true;
+                ReturnTo(CrashSite.Spawn);
             }
         }
     }

@@ -14,7 +14,20 @@ namespace LastDescent
         public bool Finished { get; private set; }
         public bool Crashed { get; private set; }
         public float Impact { get; private set; }
-        public string RouteHint => Distance < 91 ? "Держитесь между флажками"
+        public bool Field => Expedition.Mode == ExpeditionMode.Solo;
+        public bool AvalancheActive => Field && avalancheStarted;
+        public bool CaughtByAvalanche { get; private set; }
+        public float AvalancheGap => Mathf.Max(0,Distance-avalancheFront);
+        public bool Boosting { get; private set; }
+        public float BoostLeft { get; private set; }
+        public bool LookingBack { get; private set; }
+        float boostHop;
+        float windBurst;
+        public float Whiteout => windBurst;
+        public int LitMarks { get; private set; }
+        public string RouteHint => Field ? (Distance < 75 ? "Мираетов: «Оно всё ещё за нами»"
+            : Distance < 153 ? "Некоторые знаки оживают, когда вы проезжаете мимо"
+            : "Ищите свет метеостанции внизу") : Distance < 91 ? "Держитесь между флажками"
             : Distance < 146 ? "Развилка · обходите скалу по любой стороне"
             : "Вперёд к огням станции";
 
@@ -40,19 +53,30 @@ namespace LastDescent
         ParticleSystem trail;
         AudioSource wind;
         AudioSource effects;
+        AudioSource rumble;
+        Transform powder;
+        ParticleSystem powderTrail;
+        NeedleCreature pursuer;
+        MountainMark[] marks;
+        Light ridingLamp;
+        float avalancheFront;
+        bool avalancheStarted;
+        readonly HashSet<int> marked = new();
 
         public void Build(Camera camera, SetDesign art)
         {
             view = camera;
-            art.Light(camera,true);
+            art.Light(camera,true,Field);
+            if (Field) art.Stars();
             MakeTerrain(art);
             var snow = new GameObject("Траектория саней");
             snow.transform.position = OnTrack(0,0,.09f);
             body = snow.AddComponent<Rigidbody>();
             body.isKinematic = true;
             body.interpolation = RigidbodyInterpolation.Interpolate;
-            model = ExpeditionVisuals.Sled(art,Vector3.zero,snow.transform).transform;
-            MakeRider(art);
+            model = ExpeditionVisuals.Sled(art,Vector3.zero,snow.transform,Field).transform;
+            if (Field) MakeHorror(art);
+            else MakeRider(art);
             trail = ExpeditionVisuals.Snow(art,snow.transform,true);
             wind = ExpeditionVisuals.Wind(gameObject);
             effects = gameObject.AddComponent<AudioSource>();
@@ -77,6 +101,7 @@ namespace LastDescent
             var main = new List<int>();
             var shoulders = new List<int>();
             const int columns = 13;
+            marks = new MountainMark[Hazards.Length];
             for (int row = 0; row <= 68; row++)
             {
                 float z = -31+row*4.5f;
@@ -97,7 +122,7 @@ namespace LastDescent
                     section.Add(d);
                 }
             }
-            art.GroundMesh("Горный спуск",vertices,new[] { main,shoulders },new[] { art.Snow,art.Shade },true);
+            art.GroundMesh("Горный спуск",vertices,new[] { main,shoulders },new[] { Field ? art.SnowGround : art.Snow,art.Shade },true);
             for (int i = 0; i < 20; i++)
             {
                 float z = i*18-23;
@@ -112,6 +137,11 @@ namespace LastDescent
                 float r = hazard.y;
                 art.Rock("Камень на трассе",p,new Vector3(r,r*.86f,r*.87f),art.Slate,i*79);
                 art.Rock("Снег на камне",p+Vector3.up*r*.34f,new Vector3(r*.67f,r*.55f,r*.64f),art.Snow,i*79);
+                if (Field)
+                {
+                    marks[i] = new GameObject("Знак на камне ущелья").AddComponent<MountainMark>();
+                    marks[i].Draw(p+new Vector3(0,r*.44f,-r*.84f),r*.69f,i%2 == 0 ? -12 : 14);
+                }
             }
             var random = new System.Random(375);
             for (int i = 0; i < 95; i++)
@@ -123,16 +153,57 @@ namespace LastDescent
                 if (i % 3 == 0 || z > 133) art.Tree(p,.8f+(float)random.NextDouble()*1.5f);
                 else art.Rock("Камни у склона",p,new Vector3(1.3f,.9f,1.5f),art.Slate,i*87);
             }
-            for (int z = 4; z < FinishDistance; z += 13)
+            if (!Field)
             {
-                art.Flag(OnTrack(z,-8.45f),22);
-                art.Flag(OnTrack(z,8.45f),-20);
+                for (int z = 4; z < FinishDistance; z += 13)
+                {
+                    art.Flag(OnTrack(z,-8.45f),22);
+                    art.Flag(OnTrack(z,8.45f),-20);
+                }
+                foreach(float side in new[] { -3.7f,3.7f })
+                    art.Flag(OnTrack(112,side),0,true);
             }
-            foreach(float side in new[] { -3.7f,3.7f })
-                art.Flag(OnTrack(112,side),0,true);
             art.Station(OnTrack(FinishDistance+7,0,.05f));
-            art.Flag(OnTrack(FinishDistance,-3.3f),5,true);
-            art.Flag(OnTrack(FinishDistance,3.3f),-5,true);
+            if (Field)
+            {
+                SetDesign.Lamp("Прожектор станции",OnTrack(FinishDistance+2,0,4.8f),"FFC382",8.2f,31);
+                SetDesign.Lamp("Аварийный огонь",OnTrack(FinishDistance+2,-4,2.6f),"FFC278",6.5f,19);
+                SetDesign.Lamp("Второй огонь",OnTrack(FinishDistance+2,4,2.6f),"FFC278",6.5f,19);
+            }
+            else
+            {
+                art.Flag(OnTrack(FinishDistance,-3.3f),5,true);
+                art.Flag(OnTrack(FinishDistance,3.3f),-5,true);
+            }
+        }
+
+        void MakeHorror(SetDesign art)
+        {
+            ridingLamp = SetDesign.Lamp("Фонарь на спуске",new Vector3(.22f,-.18f,.04f),"D9E9FF",5.7f,32,view.transform);
+            ridingLamp.type = LightType.Spot;
+            ridingLamp.spotAngle = 71;
+            ridingLamp.innerSpotAngle = 42;
+            ridingLamp.shadows = LightShadows.None;
+            var eyes = SetDesign.Lamp("Лёд под полозьями",new Vector3(0,-.15f,0),"A5BEF5",.7f,4.6f,view.transform);
+            eyes.shadows = LightShadows.None;
+            powder = new GameObject("Фронт лавины").transform;
+            powderTrail = ExpeditionVisuals.Snow(art,powder,true);
+            powderTrail.transform.localPosition = Vector3.up*1.4f;
+            powderTrail.transform.localRotation = Quaternion.Euler(-9,0,0);
+            var particles = powderTrail.main;
+            particles.startColor = new Color(.67f,.75f,.85f,.61f);
+            particles.startSpeed = new ParticleSystem.MinMaxCurve(1.8f,8.4f);
+            particles.startSize = new ParticleSystem.MinMaxCurve(1.9f,5.4f);
+            particles.startLifetime = new ParticleSystem.MinMaxCurve(.5f,1.7f);
+            var shape = powderTrail.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(16,3,3);
+            rumble = ExpeditionVisuals.Wind(powder.gameObject);
+            rumble.spatialBlend = .45f;
+            rumble.pitch = .49f;
+            rumble.volume = 0;
+            pursuer = NeedleCreature.Create(art,null,OnTrack(-4,-3),3.7f);
+            pursuer.Pace = 4;
         }
 
         void MakeRider(SetDesign art)
@@ -154,8 +225,16 @@ namespace LastDescent
         public void ResetRun()
         {
             Distance = lane = sideSpeed = Elapsed = Impact = wobble = noHit = 0;
-            Speed = 4.6f;
+            Speed = Field ? Mathf.Max(5.2f,Expedition.LaunchSpeed) : 4.6f;
             Integrity = 3;
+            CaughtByAvalanche = avalancheStarted = false;
+            avalancheFront = -39;
+            LitMarks = 0;
+            Boosting = LookingBack = false;
+            boostHop = windBurst = 0;
+            BoostLeft = Expedition.BoosterAttached ? 4.75f : 0;
+            marked.Clear();
+            foreach (var mark in marks) if (mark != null) mark.SetLit(false);
             Finished = Crashed = false;
             touched.Clear();
             body.position = OnTrack(0,0,.12f);
@@ -164,16 +243,26 @@ namespace LastDescent
             MoveCamera(true);
         }
 
-        public void Drive(bool allowed, float axis, bool brake, bool tuck)
+        public void Drive(bool allowed, float axis, bool brake, bool tuck,bool boost = false,bool lookBack = false)
         {
             Driving = allowed && !Finished && !Crashed;
             steering = axis;
             braking = brake;
             tucking = tuck;
+            LookingBack = Field && lookBack;
+            Boosting = Field && Driving && boost && BoostLeft > 0;
+            windBurst = Mathf.MoveTowards(windBurst,AvalancheActive && Driving ? .38f+(1+Mathf.Sin(Time.time*1.8f))*.21f : 0,Time.unscaledDeltaTime*.8f);
             wind.pitch = .89f+Speed*.023f;
             wind.volume = Expedition.Volume*(.28f+Speed*.024f);
             var emission = trail.emission;
             emission.rateOverTime = Driving ? Speed*(brake ? 6 : 3.1f) : 0;
+            if (Field)
+            {
+                var cloud = powderTrail.emission;
+                cloud.rateOverTime = avalancheStarted && Driving ? 78 : 0;
+                rumble.volume = avalancheStarted ? Expedition.Volume * Mathf.Lerp(.39f,.08f,AvalancheGap/65) : 0;
+                if (ridingLamp != null) ridingLamp.intensity = 5.5f+Impact*.61f;
+            }
             MoveCamera(false);
         }
 
@@ -184,14 +273,21 @@ namespace LastDescent
             Elapsed += dt;
             Impact = Mathf.MoveTowards(Impact,0,dt*1.9f);
             noHit -= dt;
-            float target = braking ? 4.4f : tucking ? 21.6f : 15.1f;
-            Speed = Mathf.MoveTowards(Speed,target,dt*(braking ? 17 : 3.2f));
+            if (Boosting) BoostLeft = Mathf.Max(0,BoostLeft-dt);
+            float target = Boosting ? 38 : braking ? 4.4f : tucking ? 21.6f : 15.1f;
+            Speed = Mathf.MoveTowards(Speed,target,dt*(Boosting ? 28 : braking ? 17 : 3.2f));
             float oldDistance = Distance;
             Distance = Mathf.Min(FinishDistance,Distance+Speed*dt);
             sideSpeed = Mathf.MoveTowards(sideSpeed,steering*(braking ? 8.4f : 7.35f),dt*(braking ? 16 : 13));
             lane = Mathf.Clamp(lane+sideSpeed*dt,-Lane,Lane);
-            if (Mathf.Abs(lane) >= Lane) Speed = Mathf.Min(Speed,10.5f);
+            if (Mathf.Abs(lane) >= Lane && !Boosting) Speed = Mathf.Min(Speed,10.5f);
             CheckObstacles(oldDistance);
+            if (Field)
+            {
+                Chase(dt);
+                boostHop = Mathf.MoveTowards(boostHop,0,dt*2.2f);
+                if (Boosting && (oldDistance<89 && Distance>=89 || oldDistance<163 && Distance>=163)) boostHop=1.16f;
+            }
             body.MovePosition(OnTrack(Distance,lane,.12f));
             float turn = (Center(Distance+1)-Center(Distance))*.72f;
             body.MoveRotation(Quaternion.Euler(10,turn*26+sideSpeed*2.05f,0));
@@ -201,6 +297,32 @@ namespace LastDescent
             Finished = true;
             Speed = 0;
             ExpeditionVisuals.Chime(effects,true);
+        }
+
+        void Chase(float dt)
+        {
+            for (int i=0;i<Hazards.Length;i++)
+            {
+                if (Distance+4.0f < Hazards[i].z || !marked.Add(i)) continue;
+                marks[i].SetLit(true);
+                LitMarks++;
+            }
+            if (Distance >= 66 && !avalancheStarted)
+            {
+                avalancheStarted = true;
+                avalancheFront = Distance-39;
+                powder.position = OnTrack(avalancheFront,0,.6f);
+            }
+            float stalkDistance = Mathf.Max(0,Distance-(Boosting ? 16 : 7)-Elapsed*.26f);
+            pursuer.transform.position = OnTrack(stalkDistance,-2.7f);
+            pursuer.transform.rotation = Quaternion.LookRotation(OnTrack(stalkDistance+2,-2.7f)-pursuer.transform.position);
+            if (!avalancheStarted) return;
+            avalancheFront += dt * Mathf.Lerp(11.2f,13.6f,Distance/FinishDistance);
+            powder.position = OnTrack(avalancheFront,0,.62f);
+            if (AvalancheGap >= 2.1f || Distance >= FinishDistance) return;
+            CaughtByAvalanche = true;
+            Crashed = true;
+            Speed = 0;
         }
 
         void CheckObstacles(float oldDistance)
@@ -230,14 +352,15 @@ namespace LastDescent
 
         void MoveCamera(bool snap)
         {
-            Vector3 point = OnTrack(Distance-5,lane*.78f,2.68f+Speed*.042f);
+            Vector3 point = Field ? OnTrack(Distance-.37f,lane,1.06f+boostHop)
+                : OnTrack(Distance-5,lane*.78f,2.68f+Speed*.042f);
             point.x += Mathf.Sin(Time.time*42)*Impact*.18f;
             if (snap) view.transform.position = point;
             else view.transform.position = Vector3.Lerp(view.transform.position,point,1-Mathf.Exp(-10*Time.unscaledDeltaTime));
-            Vector3 target = OnTrack(Distance+8,lane*.62f,1.06f);
+            Vector3 target = OnTrack(Distance+(LookingBack ? -13f : Field ? 15.5f : 8),lane*.62f,Field ? .43f : 1.06f);
             Quaternion facing = Quaternion.LookRotation(target-view.transform.position);
             view.transform.rotation = snap ? facing : Quaternion.Slerp(view.transform.rotation,facing,1-Mathf.Exp(-9*Time.unscaledDeltaTime));
-            view.fieldOfView = Mathf.Lerp(view.fieldOfView,62+Speed*.59f,Time.unscaledDeltaTime*4);
+            view.fieldOfView = Mathf.Lerp(view.fieldOfView,62+Speed*(Boosting ? .89f : .59f),Time.unscaledDeltaTime*4);
         }
     }
 }

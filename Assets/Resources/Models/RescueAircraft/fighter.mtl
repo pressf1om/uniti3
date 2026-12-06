@@ -1,0 +1,6 @@
+newmtl surface0
+Kd 1.0 1.0 1.0
+Ks .15 .15 .15
+Ns 30
+illum 2
+map_Kd fighter-0-base.jpg

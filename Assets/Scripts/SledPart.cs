@@ -6,14 +6,18 @@ namespace LastDescent
     {
         public SledPartKind Kind { get; private set; }
         public Vector3 Origin { get; private set; }
-        public override string Label => Expedition.PartName(Kind);
+        public override string Label => fieldLabel ?? Expedition.PartName(Kind);
+        string fieldLabel;
+        public bool Buried { get; private set; }
         Rigidbody body;
         Collider hitbox;
 
-        public void Configure(SledPartKind kind, Vector3 position)
+        public void Configure(SledPartKind kind, Vector3 position, string displayName = null, bool buried = false)
         {
             Kind = kind;
             Origin = position;
+            fieldLabel = displayName;
+            Buried = buried;
             body = gameObject.AddComponent<Rigidbody>();
             body.mass = kind == SledPartKind.Frame ? 3 : 1;
             body.isKinematic = true;
@@ -25,6 +29,13 @@ namespace LastDescent
                 SledPartKind.Strap => new Vector3(1.2f,.29f,.43f),
                 _ => new Vector3(.4f,.37f,2.35f)
             };
+        }
+
+        public void Unearth()
+        {
+            if (!Buried) return;
+            Buried = false;
+            transform.position += Vector3.up*.24f;
         }
 
         public override bool Fit(CrashSite site) => site.Install(this);

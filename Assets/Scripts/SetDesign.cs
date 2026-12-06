@@ -6,6 +6,25 @@ namespace LastDescent
     public sealed class SetDesign
     {
         public readonly Material Snow = Paint("E4F1F4");
+        Material snowGround;
+        public Material SnowGround
+        {
+            get
+            {
+                if (snowGround != null) return snowGround;
+                snowGround = new Material(ImportedModels.Textured("Snow/snow_01_diff_1k",.20f));
+                snowGround.color = Hex("D0DFEB");
+                snowGround.mainTextureScale = Vector2.one*34;
+                var normal = Resources.Load<Texture2D>("Models/Snow/snow_01_nor_gl_1k");
+                if (normal != null)
+                {
+                    snowGround.EnableKeyword("_NORMALMAP");
+                    snowGround.SetTexture("_BumpMap",normal);
+                    snowGround.SetFloat("_BumpScale",.38f);
+                }
+                return snowGround;
+            }
+        }
         public readonly Material Ice = Paint("9CBCCD");
         public readonly Material Shade = Paint("B0CBD5");
         public readonly Material Slate = Paint("405665");
@@ -21,30 +40,67 @@ namespace LastDescent
         public readonly Material Brown = Paint("624D41");
 
 
-        public void Light(Camera camera, bool distant = false)
+        public void Light(Camera camera, bool distant = false, bool night = false, bool blackOut = false)
         {
             camera.clearFlags = CameraClearFlags.SolidColor;
-            camera.backgroundColor = Hex("AEC7D5");
-            camera.farClipPlane = distant ? 720 : 570;
+            camera.backgroundColor = blackOut ? new Color(.008f,.010f,.015f) : Hex(night ? "080E1B" : "AEC7D5");
+            camera.farClipPlane = blackOut ? 19 : distant ? 720 : 570;
+            if (blackOut) camera.gameObject.AddComponent<NightVisibility>();
             RenderSettings.skybox = null;
             RenderSettings.fog = true;
             RenderSettings.fogMode = FogMode.Linear;
-            RenderSettings.fogColor = Hex("AEC7D5");
-            RenderSettings.fogStartDistance = distant ? 65 : 38;
-            RenderSettings.fogEndDistance = distant ? 420 : 260;
+            RenderSettings.fogColor = camera.backgroundColor;
+            RenderSettings.fogStartDistance = blackOut ? 2.9f : night ? (distant ? 20 : 5) : (distant ? 65 : 38);
+            RenderSettings.fogEndDistance = blackOut ? 10.2f : night ? (distant ? 130 : 40) : (distant ? 420 : 260);
             RenderSettings.ambientMode = UnityEngine.Rendering.AmbientMode.Trilight;
-            RenderSettings.ambientSkyColor = Hex("B7CCD8");
-            RenderSettings.ambientEquatorColor = Hex("9FAEBD");
-            RenderSettings.ambientGroundColor = Hex("77848D");
+            RenderSettings.ambientSkyColor = blackOut ? new Color(.014f,.018f,.024f) : Hex(night ? "34465D" : "B7CCD8");
+            RenderSettings.ambientEquatorColor = blackOut ? Color.black : Hex(night ? "263449" : "9FAEBD");
+            RenderSettings.ambientGroundColor = blackOut ? Color.black : Hex(night ? "161D2C" : "77848D");
             var sun = new GameObject("Морозное солнце").AddComponent<Light>();
             sun.type = LightType.Directional;
-            sun.color = Hex("FFE3BF");
-            sun.intensity = 1.18f;
+            sun.color = Hex(night ? "B5D6FF" : "FFE3BF");
+            sun.intensity = blackOut ? 0 : night ? (distant ? .43f : .17f) : 1.18f;
             sun.shadows = LightShadows.Soft;
             sun.shadowStrength = .69f;
             sun.transform.rotation = Quaternion.Euler(37, -38, 0);
             QualitySettings.shadowDistance = distant ? 95 : 66;
             QualitySettings.antiAliasing = 4;
+        }
+
+        public static Light Lamp(string label, Vector3 pos, string color, float intensity, float range,
+            Transform parent = null)
+        {
+            var lamp = new GameObject(label).AddComponent<Light>();
+            lamp.transform.SetParent(parent,false);
+            lamp.transform.localPosition = pos;
+            lamp.type = LightType.Point;
+            lamp.color = Hex(color);
+            lamp.intensity = intensity;
+            lamp.range = range;
+            return lamp;
+        }
+
+        public void Stars()
+        {
+            var random = new System.Random(201);
+            var points = new List<Vector3>();
+            var triangles = new List<int>();
+            for (int i = 0; i < 115; i++)
+            {
+                float angle = i*2.39996f;
+                float y = 31+random.Next(84);
+                var p = new Vector3(Mathf.Cos(angle)*114,y,Mathf.Sin(angle)*114);
+                var side = Vector3.Cross(p.normalized,Vector3.up).normalized*(.035f+random.Next(8)*.012f);
+                var up = Vector3.Cross(side,p.normalized);
+                int n = points.Count;
+                points.Add(p+up);
+                points.Add(p+side);
+                points.Add(p-up);
+                points.Add(p-side);
+                triangles.AddRange(new[] {n,n+1,n+2,n,n+2,n+3});
+            }
+            var material = new Material(Resources.Load<Shader>("Shaders/Stars"));
+            GroundMesh("Звёзды",points,new[] { triangles },new[] { material },false);
         }
 
         public static Color Hex(string value)
@@ -159,8 +215,12 @@ namespace LastDescent
         {
             var mesh = new Mesh { name = name, subMeshCount = sections.Length };
             mesh.SetVertices(vertices);
+            var coordinates = new List<Vector2>(vertices.Count);
+            foreach (Vector3 vertex in vertices) coordinates.Add(new Vector2(vertex.x,vertex.z)*.019f);
+            mesh.SetUVs(0,coordinates);
             for (int i = 0; i < sections.Length; i++) mesh.SetTriangles(sections[i], i);
             mesh.RecalculateNormals();
+            mesh.RecalculateTangents();
             mesh.RecalculateBounds();
             var root = new GameObject(name);
             root.AddComponent<MeshFilter>().sharedMesh = mesh;
@@ -174,6 +234,9 @@ namespace LastDescent
             var root = ImportedModels.Place("Разбившийся Ан-2","Aircraft/an2_crashed",origin,
                 Quaternion.Euler(0,-19,0),new Vector3(14.3f,0,0),null,
                 ImportedModels.Textured("Aircraft/An2_aeroflot_crashed",.20f));
+            foreach (Transform piece in root.GetComponentsInChildren<Transform>())
+                if (piece.name.StartsWith("Wheel",System.StringComparison.OrdinalIgnoreCase))
+                    piece.gameObject.SetActive(false);
             var fuselage = root.AddComponent<CapsuleCollider>();
             fuselage.center = new Vector3(.18f,1.12f,-.15f);
             fuselage.direction = 2;

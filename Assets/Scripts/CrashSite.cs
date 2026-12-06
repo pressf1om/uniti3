@@ -22,6 +22,13 @@ namespace LastDescent
             new(9.85f,.30f,1.25f), new(10.2f,.33f,-1.7f)
         };
 
+        static readonly Vector3[] FieldParts =
+        {
+            new(-5.9f,.14f,-5.85f), new(-21.7f,.08f,24.4f),
+            new(7.8f,.08f,18.3f), new(-10.35f,.24f,13.0f)
+        };
+        static readonly string[] FieldNames = { "сломанные доски", "погнутый левый полоз", "погнутый правый полоз", "оборванная стропа" };
+        public RescueMission Survival { get; private set; }
         public Camera View { get; private set; }
         public Walker Player { get; private set; }
         public SledPart Held { get; private set; }
@@ -61,15 +68,18 @@ namespace LastDescent
         {
             art = design;
             View = camera;
-            art.Light(camera);
+            bool solo = !workshop && Expedition.Mode == ExpeditionMode.Solo;
+            if (solo) Survival = gameObject.AddComponent<RescueMission>();
+            art.Light(camera,night:solo,blackOut:solo);
             art.Ridge();
-            art.Box("Снежное плато",new Vector3(0,-.52f,1),new Vector3(55,1,55),art.Snow,null,true);
-            art.Wreck(new Vector3(-3,0,4));
+            art.Box("Снежное плато",new Vector3(0,-.52f,1),solo ? new Vector3(91,1,88) : new Vector3(55,1,55),
+                solo ? art.SnowGround : art.Snow,null,true);
+            art.Wreck(solo ? new Vector3(-5,0,7.1f) : new Vector3(-3,0,4));
             var random = new System.Random(98);
             for (int i = 0; i < 95; i++)
             {
                 float a = i*Mathf.PI*2/95;
-                float r = 23 + random.Next(10);
+                float r = (solo ? 42 : 23) + random.Next(10);
                 var pos = new Vector3(Mathf.Cos(a)*r,-.65f,Mathf.Sin(a)*r);
                 float scale = 1.3f + (float)random.NextDouble()*3;
                 art.Rock("Край плато",pos,new Vector3(scale,scale*.85f,scale),i%4 == 0 ? art.Shade : art.Slate,i*29,true);
@@ -83,8 +93,8 @@ namespace LastDescent
                 art.Rock("Мелкие обломки",new Vector3(x,-.04f,z),new Vector3(.28f,.26f,.29f),art.Ice,i*35);
             }
             art.Crate(new Vector3(-6.7f,0,-5),-16);
-            art.Crate(new Vector3(4.7f,0,5.4f),14,true);
-            art.Crate(new Vector3(8.5f,0,5.7f),-25);
+            art.Crate(solo ? new Vector3(3.3f,0,7.3f) : new Vector3(4.7f,0,5.4f),14,true);
+            art.Crate(solo ? new Vector3(16.4f,0,6.5f) : new Vector3(8.5f,0,5.7f),-25);
             art.Crate(new Vector3(-8.7f,0,2.5f),37);
             art.Flag(new Vector3(6.7f,0,-2.3f),-9,true);
             art.Flag(new Vector3(9.4f,0,-2.3f),-9,true);
@@ -94,6 +104,7 @@ namespace LastDescent
             Vector3 start = workshop ? new Vector3(8,.09f,-4.6f) : Spawn;
             Player = new GameObject("Контроллер экспедиции").AddComponent<Walker>();
             Player.Setup(camera,start,workshop ? 0 : 5);
+            if (Survival != null) Survival.Build(this,art);
             if (workshop)
             {
                 vr = new GameObject("XR Origin · мастерская").AddComponent<VrHands>();
@@ -104,6 +115,7 @@ namespace LastDescent
             wind = ExpeditionVisuals.Wind(gameObject);
             effects = gameObject.AddComponent<AudioSource>();
             MakeDrone();
+            if (Survival != null) Survival.StartThreat();
             if (!workshop && Expedition.Mode is ExpeditionMode.Host or ExpeditionMode.Guest)
             {
                 network = gameObject.AddComponent<CrashNetwork>();
@@ -124,7 +136,9 @@ namespace LastDescent
             text.fontSize = 52;
             text.characterSize = .032f;
             text.color = SetDesign.Hex("19343E");
-            text.text = "SLED WORKSHOP\nRight trigger: grab / fit\nGrip: release";
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.GetComponent<MeshRenderer>().sharedMaterial = text.font.material;
+            text.text = "МАСТЕРСКАЯ  /  0 из 4\nКурок · взять или установить\nХват · отпустить";
             var rig = design.Box("Стойка мастерской",new Vector3(8,1.2f,1.14f),new Vector3(2.6f,1.24f,.08f),design.White);
             rig.transform.rotation = Quaternion.identity;
         }
@@ -150,7 +164,9 @@ namespace LastDescent
             for (int i = 0; i < mounted.Length; i++)
             {
                 var part = (SledPartKind)i;
-                mounted[i] = ExpeditionVisuals.Part(art,part,display,ExpeditionVisuals.Mount(part));
+                mounted[i] = Survival != null
+                    ? ExpeditionVisuals.FieldPiece(art,part,display,ExpeditionVisuals.Mount(part))
+                    : ExpeditionVisuals.Part(art,part,display,ExpeditionVisuals.Mount(part));
                 mounted[i].SetActive(false);
             }
             var beacon = art.Box("Сигнал готовности", new Vector3(1.08f,.04f,-1.18f),new Vector3(.2f,.17f,.22f),art.Yellow,root);
@@ -165,11 +181,12 @@ namespace LastDescent
             {
                 var kind = (SledPartKind)i;
                 Vector3 point = workshop ? VrParts[i]
-                    : StartParts[i] + new Vector3((float)random.NextDouble()-.5f,0,(float)random.NextDouble()-.5f)*1.38f;
-                art.Box("Сигнальная подложка",point-Vector3.up*(point.y-.015f),new Vector3(1.38f,.028f,1.24f),art.Red);
-                var obj = ExpeditionVisuals.Part(art,kind,null,point);
+                    : (Survival != null ? FieldParts[i] : StartParts[i]) + new Vector3((float)random.NextDouble()-.5f,0,(float)random.NextDouble()-.5f)*1.38f;
+                if (Survival == null)
+                    art.Box("Сигнальная подложка",point-Vector3.up*(point.y-.015f),new Vector3(1.38f,.028f,1.24f),art.Red);
+                var obj = Survival != null ? ExpeditionVisuals.FieldMaterial(art,kind,point) : ExpeditionVisuals.Part(art,kind,null,point);
                 var part = obj.AddComponent<SledPart>();
-                part.Configure(kind,point);
+                part.Configure(kind,point,Survival != null ? FieldNames[i] : null,Survival != null && i is 1 or 2);
                 part.ResetToOrigin();
                 parts[i] = part;
             }
@@ -180,7 +197,7 @@ namespace LastDescent
             var nav = new GameObject("Навигация дрона").AddComponent<NavMeshSurface>();
             nav.collectObjects = CollectObjects.Volume;
             nav.center = Vector3.zero;
-            nav.size = new Vector3(35,5,34);
+            nav.size = Survival == null ? new Vector3(35,5,34) : new Vector3(83,5,80);
             nav.layerMask = Physics.DefaultRaycastLayers;
             nav.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
             nav.BuildNavMesh();
@@ -196,6 +213,16 @@ namespace LastDescent
             if (pending >= 0 && Time.unscaledTime > pendingUntil) pending = -1;
             if (vr != null) vr.Track(allowInput);
             if (allowInput && !HeadsetActive) Player.Walk();
+            if (allowInput && vr != null && vr.ExitPressed)
+            {
+                SceneManager.LoadScene("Menu");
+                return;
+            }
+            if (allowInput && Survival != null && Held != null && Keyboard.current != null)
+            {
+                int rotate = (Keyboard.current.xKey.isPressed ? 1 : 0)-(Keyboard.current.zKey.isPressed ? 1 : 0);
+                Held.transform.Rotate(0,rotate*114*Time.deltaTime,0,Space.Self);
+            }
             Transform hand = HeadsetActive ? vr.Hand : View.transform;
             if (network != null) network.SharePose(Player.transform,Held);
             if (partner != null && partner.gameObject.activeSelf)
@@ -213,7 +240,14 @@ namespace LastDescent
             Vector3 position = HeadsetActive ? vr.HeadPosition : Player.transform.position;
             nearBench = Vector2.Distance(new Vector2(position.x,position.z),new Vector2(Bench.x,Bench.z)) < 2.72f;
             UpdateHint(position);
+            bool crafting = Survival != null && Held != null && nearBench && Survival.AssemblyAllowed
+                && CanFitHeld() && Keyboard.current?.eKey.isPressed == true;
+            Survival?.Step(allowInput,crafting);
             if (!allowInput) return;
+            if (crafting) Survival.AdvanceCraft(Held);
+            if (Survival != null && Survival.AssemblyAllowed && Held == null && Focus != null && Focus.Buried)
+                Survival.Dig(Focus,Keyboard.current?.eKey.isPressed == true);
+            else Survival?.Dig(null,false);
             bool use = HeadsetActive ? vr.UsePressed : Keyboard.current?.eKey.wasPressedThisFrame == true;
             bool drop = HeadsetActive ? vr.DropPressed : Keyboard.current?.qKey.wasPressedThisFrame == true;
             if (use) Use(hand);
@@ -230,7 +264,22 @@ namespace LastDescent
             Objective = Bench + Vector3.up*.55f;
             ObjectiveLabel = Complete ? (IsVR ? "ГОТОВО" : "НА СКЛОН") : "СБОРКА";
             Hint = "";
-            if (Held != null && nearBench)
+            if (Survival != null)
+            {
+                Hint = Survival.Hint();
+                if (Held != null && nearBench)
+                    Hint = !Survival.AssemblyAllowed ? "Сначала помогите Мираетову"
+                        : CanFitHeld() ? Survival.CraftPrompt(Held) : "Начните с рамы. Q · отпустить";
+                else if (Survival.AssemblyAllowed && Held == null && Focus != null)
+                    Hint = (Focus.Buried ? "Держите E · откопать " : "E · взять ")+Focus.Label;
+                if (Survival.Goal(out Vector3 goal,out string label))
+                {
+                    Objective = goal + Vector3.up*.55f;
+                    ObjectiveLabel = label;
+                    return;
+                }
+            }
+            else if (Held != null && nearBench)
                 Hint = (HeadsetActive ? "Курок" : "E")+"  ·  установить "+Held.Label;
             else if (Complete && nearBench)
                 Hint = IsVR ? "Сани собраны" : "E  ·  выйти на склон";
@@ -254,16 +303,22 @@ namespace LastDescent
             if (pending >= 0 || network != null && !network.Ready) return;
             if (Held != null)
             {
-                if (nearBench) Held.Fit(this);
+                if (nearBench && Survival == null) Held.Fit(this);
                 return;
             }
-            if (Complete && nearBench && !IsVR)
+            if (Survival != null && Survival.AssemblyAllowed && Focus != null)
+            {
+                if (!Focus.Buried) Hold(Focus,hand);
+                return;
+            }
+            if (Survival != null && Survival.Interact()) return;
+            if (Complete && nearBench && !IsVR && Survival == null)
             {
                 Expedition.Installed = Installed;
                 SceneManager.LoadScene("Descent");
                 return;
             }
-            if (Focus == null) return;
+            if (Focus == null || Focus.Buried || Survival != null && !Survival.AssemblyAllowed) return;
             if (network == null) Hold(Focus,hand);
             else Send(Focus.Kind,false);
         }
@@ -274,6 +329,8 @@ namespace LastDescent
             part.gameObject.SetActive(true);
             part.Hold(hand,HeadsetActive);
         }
+
+        bool CanFitHeld() => Held != null && (Held.Kind == SledPartKind.Frame || (Installed & 1) != 0);
 
         public bool Install(SledPart part)
         {
@@ -286,6 +343,11 @@ namespace LastDescent
             int mask = Installed | 1 << (int)part.Kind;
             FinishPart(part);
             RenderState(mask,0);
+            if (Complete && Survival != null)
+            {
+                display.gameObject.SetActive(false);
+                Survival.FinishSled();
+            }
             return true;
         }
 
@@ -328,8 +390,14 @@ namespace LastDescent
             Installed = mask;
             if (mask == Expedition.Complete && IsVR)
             {
-                workshopSign.text = "SLED COMPLETE\nWorkshop finished";
+                workshopSign.text = "САНИ ГОТОВЫ  /  4 из 4\nКнопка меню слева · выход";
                 Notify("Сани готовы · мастерская завершена");
+            }
+            if (IsVR && mask != Expedition.Complete)
+            {
+                int count = 0;
+                for (int i=0;i<parts.Length;i++) if ((mask & 1 << i) != 0) count++;
+                workshopSign.text = "МАСТЕРСКАЯ  /  "+count+" из 4\nКурок · взять или установить\nХват · отпустить";
             }
             int previouslyReserved = reserved;
             reserved = taken;

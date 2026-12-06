@@ -29,8 +29,13 @@ namespace LastDescent
             Matrix4x4 old = GUI.matrix;
             GUI.matrix = Matrix4x4.Scale(new Vector3(scale,scale,1));
             if (Game.Menu) Title();
+            else if (Game.Flight != null) FlightHud(Game.Flight);
+            else if (Game.Crash?.Survival != null) NightHud(Game.Crash,Game.Crash.Survival);
             else if (Game.Crash != null) CrashHud(Game.Crash);
             else if (Game.Descent != null) Downhill(Game.Descent);
+            else if (Game.Laboratory != null) LabHud(Game.Laboratory);
+            else if (Game.Evacuation != null) EvacuationHud(Game.Evacuation);
+            else if (Game.Epilogue != null) FinaleHud(Game.Epilogue);
             if (Game.Paused) PauseMenu();
             GUI.matrix = old;
             GUI.color = Color.white;
@@ -70,12 +75,24 @@ namespace LastDescent
                     Settings(65,304);
                     if (Button(new Rect(65,525,350,45),"Назад")) Game.MenuPage = 0;
                     break;
+                case 3:
+                    Write(new Rect(65,290,465,38),"Мастерская",26,Ice,true);
+                    Write(new Rect(65,331,500,28),"OpenXR использует шлем и отслеживаемые контроллеры.",15,Muted);
+                    if (VrHands.SupportsOpenXR)
+                    {
+                        if (Button(new Rect(65,374,350,47),"Запустить OpenXR",true)) Expedition.Begin(ExpeditionMode.VR,"");
+                    }
+                    else Write(new Rect(65,382,475,25),"Режим со шлемом доступен в Windows-сборке.",15,Accent);
+                    if (Button(new Rect(65,433,350,47),"Тренировка с клавиатурой",!VrHands.SupportsOpenXR))
+                        Expedition.Begin(ExpeditionMode.VR,"",true);
+                    if (Button(new Rect(65,489,350,46),"Назад")) Game.MenuPage = 0;
+                    break;
                 default:
-                    Write(new Rect(65,276,492,27),"Самолёт разбился. Станция ещё на связи.",19,Ice);
-                    Write(new Rect(65,304,504,27),"Соберите сани и доберитесь до неё.",19,Muted);
+                    Write(new Rect(65,276,492,27),"Последний рейс через заснеженный перевал.",18,Ice);
+                    Write(new Rect(65,304,504,27),"Когда наступит ночь, держитесь света.",18,Muted);
                     if (Button(new Rect(65,365,350,55),"Начать экспедицию",true)) Expedition.Begin(ExpeditionMode.Solo,"");
                     if (Button(new Rect(65,430,350,47),"Совместная сборка")) Game.MenuPage = 1;
-                    if (Button(new Rect(65,484,350,47),"Мастерская VR")) Expedition.Begin(ExpeditionMode.VR,"");
+                    if (Button(new Rect(65,484,350,47),"Мастерская / OpenXR")) Game.MenuPage = 3;
                     if (Button(new Rect(65,538,170,46),"Настройки")) Game.MenuPage = 2;
                     if (Button(new Rect(245,538,170,46),"Выход")) Application.Quit();
                     break;
@@ -85,6 +102,115 @@ namespace LastDescent
         void AddressField()
         {
             Game.Address = GUI.TextField(new Rect(65,366,350,45),Game.Address,253,textField);
+        }
+
+        void FlightHud(EmergencyFlight flight)
+        {
+            if (flight.Landed)
+                Fill(new Rect(0,0,width,height),new Color(0,0,0,.97f));
+            else
+            {
+                Fill(new Rect(28,25,335,107),Panel);
+                Write(new Rect(44,37,300,22),"ПОСЛЕДНИЙ РЕЙС  /  АН-2",13,Accent,true);
+                Write(new Rect(44,62,302,25),"Высота над площадкой   "+Mathf.RoundToInt(flight.Height)+" м",17,Ice,true);
+                Fill(new Rect(44,103,294,4),Muted*.35f);
+                Fill(new Rect(44,103,294*flight.Control,4),Accent);
+                string flightHint = flight.AtLanding
+                    ? flight.InCorridor ? "E · попытаться посадить самолёт" : "Выведите самолёт над светлой полосой"
+                    : "A / D крен    W / S высота";
+                CenterTag(flightHint,height-64,514,17);
+            }
+            Subtitles(flight.Landed ? "Связь потеряна." : flight.Transmission,height-153);
+        }
+
+        void NightHud(CrashSite site,RescueMission mission)
+        {
+            var whole = new Rect(0,0,width,height);
+            if (mission.Darkness > 0) Fill(whole,new Color(0,0,0,mission.Darkness));
+            if (mission.Darkness < .8f && Event.current.type == EventType.Repaint) ForegroundSnow(mission.LampOn);
+            if (mission.Vision > .05f) DrawVision(mission.Vision);
+            Fill(new Rect(28,25,460,86),Panel);
+            Write(new Rect(46,34,433,20),"СНЕЖНЫЙ ПЕРЕВАЛ",12,Accent,true);
+            Write(new Rect(46,62,424,26),mission.Status,19,Ice,true);
+            Fill(new Rect(width-260,25,232,86),Panel);
+            Write(new Rect(width-244,36,207,19),"ТЕПЛО",12,Accent,true);
+            Fill(new Rect(width-244,60,199,4),Muted*.38f);
+            Fill(new Rect(width-244,60,199*mission.Warmth,4),Ice);
+            Write(new Rect(width-244,78,207,17),"Дрова "+mission.Fuel+"    Паёк "+mission.Snacks+"    Аптечка "+mission.Injections,12,Muted);
+            if (mission.FlaresAvailable)
+                Fill(new Rect(width-260,121,232,31),Panel);
+            if (mission.FlaresAvailable)
+                Write(new Rect(width-244,125,200,22),"РАКЕТНИЦА   "+mission.Flares+" / 20",13,Accent,true);
+            if (mission.Exposure > .42f)
+                CenterTag("Датчик груза трещит · отойдите",139,369,14);
+            if (mission.AssemblyAllowed && mission.Sled == null)
+            {
+                Fill(new Rect(28,121,264,36),Panel);
+                for (int i=0;i<4;i++) Fill(new Rect(46+i*59,137,51,5),
+                    (site.Installed & 1 << i) != 0 ? Accent : Muted*.49f);
+            }
+            if (Game.Paused) return;
+            Fill(new Rect(width*.5f-3,height*.5f-1,6,2),new Color(.87f,.91f,1,.59f));
+            if (mission.HasFlashlight && site.Hint == "") TrackObjective(site);
+            else if (site.Hint != "") CenterTag(site.Hint,height*.5f+38,484,16);
+            float progress = Mathf.Max(mission.CraftProgress,mission.DigProgress);
+            if (progress > 0)
+            {
+                Fill(new Rect(width*.5f-154,height*.5f+80,308,7),Panel);
+                Fill(new Rect(width*.5f-154,height*.5f+80,308*Mathf.Clamp01(progress),7),Accent);
+            }
+            if (mission.RadioOpen)
+                CenterTag("1 Антенна     2 Резерв     3 Передача   /   "+mission.SignalSteps+" из 3",height-216,540,16);
+            if (site.Held != null)
+                CenterTag("В руках: "+site.Held.Label+"   ·   Z/X повернуть    Q отпустить",height-171,527,14);
+            if (mission.Subtitle != "") Subtitles(mission.Subtitle,height-132);
+            string controls = !mission.HasFlashlight ? "Мышь · оглядеться    E · действие"
+                : mission.FlaresAvailable ? "WASD ходьба    F фонарь    ЛКМ ракета    H паёк    V аптечка"
+                : "WASD ходьба    Shift бег    F фонарь    E действие";
+            CenterTag(controls,height-47,560,14);
+        }
+
+        void ForegroundSnow(bool lamp)
+        {
+            float time=Time.time;
+            for(int i=0;i<22;i++)
+            {
+                float x=Mathf.Repeat(i*.61803f+time*(.006f+i%4*.004f),1);
+                float y=Mathf.Repeat(i*.3177f+time*(.039f+i%6*.012f),1);
+                float size=1.1f+i%4*.62f;
+                float glow=(lamp ? .21f : .11f)*(1-Mathf.Abs(x-.5f)*.58f);
+                Fill(new Rect(x*width,y*height,size,size),new Color(.78f,.88f,.96f,glow));
+            }
+        }
+
+        void DrawVision(float strength)
+        {
+            Fill(new Rect(0,0,width,height),new Color(.12f,.045f,.12f,strength*.21f));
+            float size = height*.40f;
+            Vector2 center = new(width*.5f,height*.50f);
+            Color color = new(.80f,.50f,.35f,strength*.51f);
+            VisionLine(center+new Vector2(-.54f,.24f)*size,center+new Vector2(-.14f,-.49f)*size,color);
+            VisionLine(center+new Vector2(-.14f,-.49f)*size,center+new Vector2(.23f,.42f)*size,color);
+            VisionLine(center+new Vector2(.23f,.42f)*size,center+new Vector2(.58f,-.23f)*size,color);
+            VisionLine(center+new Vector2(-.63f,0)*size,center+new Vector2(.62f,0)*size,color);
+        }
+
+        static void VisionLine(Vector2 a,Vector2 b,Color color)
+        {
+            Matrix4x4 original = GUI.matrix;
+            var delta=b-a;
+            GUIUtility.RotateAroundPivot(Mathf.Atan2(delta.y,delta.x)*Mathf.Rad2Deg,a);
+            Fill(new Rect(a.x,a.y-3,delta.magnitude,6),color);
+            GUI.matrix = original;
+        }
+
+        void Subtitles(string text,float y)
+        {
+            var panel = new Rect((width-844)*.5f,y,844,60);
+            Fill(panel,Panel);
+            textStyle.wordWrap = true;
+            Write(new Rect(panel.x+23,panel.y+3,798,54),text,17,Ice,false,TextAnchor.MiddleCenter);
+            textStyle.wordWrap = false;
         }
 
         void CrashHud(CrashSite site)
@@ -139,9 +265,14 @@ namespace LastDescent
 
         void Downhill(DescentRun run)
         {
+            if (run.Field && !run.Finished && !run.Crashed)
+            {
+                Fill(new Rect(0,0,width,height),new Color(.79f,.85f,.91f,run.Whiteout*.33f));
+                if (run.Boosting) SpeedRays();
+            }
             Fill(new Rect(28,25,326,98),Panel);
             Write(new Rect(44,34,292,24),"СПУСК К МЕТЕОСТАНЦИИ",14,Accent,true);
-            Write(new Rect(44,59,280,27),Mathf.CeilToInt(DescentRun.FinishDistance-run.Distance)+" м до станции",22,Ice,true);
+            Write(new Rect(44,59,280,27),run.Field ? "Вниз по ущелью" : Mathf.CeilToInt(DescentRun.FinishDistance-run.Distance)+" м до станции",22,Ice,true);
             Fill(new Rect(44,99,290,5),Muted*.57f);
             Fill(new Rect(44,99,290*run.Distance/DescentRun.FinishDistance,5),Accent);
             Fill(new Rect(width-214,25,186,98),Panel);
@@ -150,20 +281,124 @@ namespace LastDescent
                 Fill(new Rect(width-197+54*i,98,48,6),i<run.Integrity ? Accent : Muted*.5f);
             if (!run.Finished && !run.Crashed)
             {
-                CenterTag(run.Impact > .22f ? "Удар! Сбросьте скорость" : run.RouteHint,height-94,400,15);
-                CenterTag("A / D поворот    W разгон    Пробел тормоз",height-54,478,14);
+                string hint = run.Impact > .22f ? "Удар! Сбросьте скорость" : run.RouteHint;
+                if (run.AvalancheActive)
+                    hint = run.AvalancheGap < 19 ? "СНЕГ ДОГОНЯЕТ  ·  W разгон" : "Лавина за спиной. Не останавливайтесь.";
+                CenterTag(hint,height-94,552,15);
+                string keys = run.Field ? "A / D поворот    W разгон    Пробел тормоз    C оглянуться"
+                    : "A / D поворот    W разгон    Пробел тормоз";
+                if (run.BoostLeft > 0) keys += "    Shift ускоритель";
+                CenterTag(keys,height-54,740,14);
                 return;
             }
             Fill(new Rect(0,0,width,height),new Color(.04f,.08f,.10f,.63f));
             float x = width*.5f-240, y = height*.5f-142;
             Fill(new Rect(x,y,480,286),Panel);
             Fill(new Rect(x+27,y+29,47,4),Accent);
-            Write(new Rect(x+27,y+50,430,49),run.Finished ? "Станция достигнута" : "Сани разбиты",36,Ice,true);
+            Write(new Rect(x+27,y+50,430,49),run.Finished ? "Станция достигнута" : run.CaughtByAvalanche ? "Лавина догнала сани" : "Сани разбиты",36,Ice,true);
             Write(new Rect(x+27,y+115,430,36),run.Finished
-                ? "Время спуска   "+run.Elapsed.ToString("0.0")+" с"
-                : "Тормозите перед камнями и держитесь в створе флажков.",15,Muted);
-            if (Button(new Rect(x+27,y+186,204,52),"Повторить спуск",true)) Game.Retry();
+                ? (run.Field ? "Мираетов: «На двери знак с груза. Посмотрим, что внутри».": "Время спуска   "+run.Elapsed.ToString("0.0")+" с")
+                : run.Field ? "Тормозите перед камнями и разгоняйтесь на прямых."
+                    : "Тормозите перед камнями и держитесь в створе флажков.",15,Muted);
+            if (run.Field && run.Finished)
+            {
+                if (Button(new Rect(x+27,y+186,204,52),"Войти на станцию",true)) Game.EnterLaboratory();
+            }
+            else if (Button(new Rect(x+27,y+186,204,52),"Повторить спуск",true)) Game.Retry();
             if (Button(new Rect(x+245,y+186,204,52),"Главное меню")) Game.Home();
+        }
+
+        void SpeedRays()
+        {
+            Vector2 center=new(width*.5f,height*.5f);
+            for(int i=0;i<23;i++)
+            {
+                float angle=i*2.39996f;
+                var dir=new Vector2(Mathf.Cos(angle),Mathf.Sin(angle));
+                float offset=.65f+Mathf.Repeat(Time.unscaledTime*.83f+i*.173f,.4f);
+                Vector2 point=center+new Vector2(dir.x*width*.56f,dir.y*height*.61f)*offset;
+                VisionLine(point,point+dir*(22+i%6*7),new Color(.88f,.94f,1,.26f));
+            }
+        }
+
+        void LabHud(BlackSite lab)
+        {
+            if(lab.DamageFlash>0) Fill(new Rect(0,0,width,height),new Color(.20f,.03f,.017f,lab.DamageFlash*.23f));
+            ChapterObjective("СЕКТОР N-01",lab.Goal);
+            StatusBars("СОСТОЯНИЕ",lab.Health,lab.Armed ? "ПАТРОНЫ   "+lab.Rounds+" / 32" : "");
+            if (lab.Prompt!="") CenterTag(lab.Prompt,height*.5f+34,480,16);
+            else
+            {
+                Vector3 relative=lab.View.WorldToViewportPoint(lab.Objective+Vector3.up*.63f);
+                float x=Mathf.Clamp((relative.z<0 ? 1-relative.x : relative.x)*width,92,width-92);
+                float y=Mathf.Clamp((1-relative.y)*height,160,height-176);
+                Fill(new Rect(x-24,y,48,22),Panel);
+                Write(new Rect(x-24,y,48,22),Mathf.RoundToInt(Vector3.Distance(lab.Player.transform.position,lab.Objective))+" м",
+                    12,Accent,true,TextAnchor.MiddleCenter);
+            }
+            if(lab.RepairProgress>0 && !lab.Repaired)
+            {
+                Fill(new Rect(width*.5f-150,height*.5f+79,300,5),Panel);
+                Fill(new Rect(width*.5f-150,height*.5f+79,300*Mathf.Clamp01(lab.RepairProgress),5),Accent);
+            }
+            Reticle(lab.Flash);
+            if(lab.Subtitle!="") Subtitles(lab.Subtitle,height-142);
+            CenterTag(lab.Armed ? "ЛКМ огонь    R перезарядка    E действие" : "WASD ходьба    E действие",height-53,493,14);
+        }
+
+        void EvacuationHud(EvacuationFlight flight)
+        {
+            ChapterObjective("ЭВАКУАЦИЯ",flight.Escort ? "ВЫЙДИТЕ НА СВЯЗЬ С ПАТРУЛЁМ" : "ПЕРЕЛЕТИТЕ ЧЕРЕЗ ПЕРЕВАЛ");
+            StatusBars("БОРТ",flight.Integrity,"ПАТРОНЫ   "+flight.Rounds+" / 32");
+            Reticle(flight.Flash);
+            Subtitles(flight.Message,height-151);
+            CenterTag(flight.Escort ? "E · «Don’t shoot. We have evidence.»" :
+                "WASD курс    Пробел / Ctrl высота    ЛКМ огонь",height-55,570,14);
+            if(!flight.Failed) return;
+            Fill(new Rect(0,0,width,height),new Color(0,0,0,.8f));
+            CenterTag("Вертолёт потерял управление",height*.5f-61,474,22);
+            if(Button(new Rect(width*.5f-131,height*.5f,262,54),"Повторить вылет",true)) Game.RetryEvacuation();
+        }
+
+        void FinaleHud(CongressEpilogue epilogue)
+        {
+            if(epilogue.Ended)
+            {
+                Fill(new Rect(0,0,width,height),Color.black);
+                return;
+            }
+            if(epilogue.Objective!="")
+            {
+                ChapterObjective("ВАШИНГТОН",epilogue.Objective);
+                if(epilogue.Subtitle!="") Subtitles(epilogue.Subtitle,height-132);
+                if(epilogue.Prompt!="") CenterTag(epilogue.Prompt,height-55,550,16);
+            }
+            if(epilogue.Fade>0) Fill(new Rect(0,0,width,height),new Color(0,0,0,epilogue.Fade));
+        }
+
+        void ChapterObjective(string chapter,string objective)
+        {
+            Fill(new Rect(28,25,445,80),Panel);
+            Write(new Rect(46,36,405,19),chapter,13,Accent,true);
+            Write(new Rect(46,59,405,32),objective,18,Ice,true);
+        }
+
+        void StatusBars(string label,float health,string count)
+        {
+            Fill(new Rect(width-241,25,213,82),Panel);
+            Write(new Rect(width-226,36,185,21),label,12,Accent,true);
+            Fill(new Rect(width-225,61,181,5),Muted*.35f);
+            Fill(new Rect(width-225,61,181*health,5),Ice);
+            if(count!="") Write(new Rect(width-225,75,184,18),count,13,Muted,true);
+        }
+
+        void Reticle(float kick)
+        {
+            float x=width*.5f, y=height*.5f, gap=4+kick*5;
+            Fill(new Rect(x-gap-5,y,5,1),Ice);
+            Fill(new Rect(x+gap,y,5,1),Ice);
+            Fill(new Rect(x,y-gap-5,1,5),Ice);
+            Fill(new Rect(x,y+gap,1,5),Ice);
         }
 
         void PauseMenu()

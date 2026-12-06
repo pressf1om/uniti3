@@ -7,6 +7,19 @@ namespace LastDescent
 {
     public sealed class VrHands : MonoBehaviour
     {
+        public static bool SupportsOpenXR
+        {
+            get
+            {
+#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+                return true;
+#else
+                return false;
+#endif
+            }
+        }
+
+        public bool ExitPressed { get; private set; }
         public bool Active { get; private set; }
         public bool Loading { get; private set; } = true;
         public bool UsePressed { get; private set; }
@@ -22,6 +35,9 @@ namespace LastDescent
         bool grip;
         bool turning;
         bool ownsLoader;
+        bool exitHeld;
+        XRInputSubsystem inputSubsystem;
+        bool started;
 
         public void Begin(Camera view, SetDesign art, Vector3 position)
         {
@@ -44,7 +60,12 @@ namespace LastDescent
 
         IEnumerator StartLoader()
         {
-#if UNITY_STANDALONE_WIN || UNITY_EDITOR_WIN
+            if (Expedition.PracticeOnly || !SupportsOpenXR)
+            {
+                Status = "Тренировка на ПК · WASD, мышь и E";
+                Loading = false;
+                yield break;
+            }
             manager = XRGeneralSettings.Instance?.Manager;
             if (manager != null)
             {
@@ -56,29 +77,49 @@ namespace LastDescent
                 if (manager.activeLoader != null)
                 {
                     manager.StartSubsystems();
-                    Active = true;
-                    Status = "OpenXR · правый курок: взять / установить · хват: отпустить";
-                    viewCamera.transform.SetParent(tracking,false);
-                    viewCamera.stereoTargetEye = StereoTargetEyeMask.Both;
-                    Hand.gameObject.SetActive(true);
+                    started = true;
+                    var display = manager.activeLoader.GetLoadedSubsystem<XRDisplaySubsystem>();
+                    for(int attempt=0; display != null && !display.running && attempt<60;attempt++)
+                        yield return null;
+                    if (display != null && display.running)
+                    {
+                        inputSubsystem = manager.activeLoader.GetLoadedSubsystem<XRInputSubsystem>();
+                        inputSubsystem?.TrySetTrackingOriginMode(TrackingOriginModeFlags.Floor);
+                        Active = true;
+                        Status = "Шлем подключён · OpenXR";
+                        viewCamera.transform.SetParent(tracking,false);
+                        viewCamera.stereoTargetEye = StereoTargetEyeMask.Both;
+                        Hand.gameObject.SetActive(true);
+                        Application.onBeforeRender += SampleHead;
+                    }
                 }
             }
-#else
-            yield return null;
-#endif
-            if (!Active) Status = "Тренировка без шлема · управление мышью и клавиатурой";
+            if (!Active)
+            {
+                Status = "Шлем OpenXR не обнаружен · тренировка на ПК";
+                StopOpenXR();
+            }
             Loading = false;
+        }
+
+        void SampleHead()
+        {
+            var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
+            ApplyPose(head,viewCamera.transform,new Vector3(0,1.65f,0));
         }
 
         public void Track(bool allowInput)
         {
             if (!Active) return;
-            var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
+            SampleHead();
             var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
             var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
-            ApplyPose(head,viewCamera.transform,new Vector3(0,1.65f,0));
             ApplyPose(right,Hand,new Vector3(.28f,1.25f,.44f));
-            UsePressed = DropPressed = false;
+            UsePressed = DropPressed = ExitPressed = false;
+            bool wantsExit = left.TryGetFeatureValue(CommonUsages.menuButton,out bool menu) && menu;
+            if (!wantsExit) wantsExit = left.TryGetFeatureValue(CommonUsages.secondaryButton,out bool back) && back;
+            ExitPressed = wantsExit && !exitHeld;
+            exitHeld = wantsExit;
             if (!allowInput) return;
             left.TryGetFeatureValue(CommonUsages.primary2DAxis,out Vector2 move);
             Vector3 forward = Vector3.ProjectOnPlane(viewCamera.transform.forward,Vector3.up).normalized;
@@ -106,11 +147,18 @@ namespace LastDescent
                 ? rotation : Quaternion.identity;
         }
 
+        void StopOpenXR()
+        {
+            if (manager == null) return;
+            if (started) manager.StopSubsystems();
+            if (ownsLoader) manager.DeinitializeLoader();
+            started = ownsLoader = false;
+        }
+
         void OnDestroy()
         {
-            if (manager == null || !Active) return;
-            manager.StopSubsystems();
-            if (ownsLoader) manager.DeinitializeLoader();
+            Application.onBeforeRender -= SampleHead;
+            StopOpenXR();
         }
     }
 }

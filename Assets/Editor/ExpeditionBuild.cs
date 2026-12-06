@@ -9,7 +9,7 @@ namespace LastDescent.Editor
 {
     public static class ExpeditionBuild
     {
-        static readonly string[] Names = { "Menu","Crash","Descent","WorkshopVR" };
+        static readonly string[] Names = { "Menu","Flight","Crash","Descent","Laboratory","Evacuation","Epilogue","WorkshopVR" };
         const string Beacon = "Assets/Resources/BenchBeacon.controller";
 
         [MenuItem("Последний спуск/Подготовить сцены")]
@@ -19,7 +19,7 @@ namespace LastDescent.Editor
             Directory.CreateDirectory("Assets/Resources");
             PlayerSettings.companyName = "Last Descent";
             PlayerSettings.productName = "Last Descent";
-            PlayerSettings.bundleVersion = "1.0.0";
+            PlayerSettings.bundleVersion = "2.0.0";
             PlayerSettings.colorSpace = ColorSpace.Linear;
             PlayerSettings.resizableWindow = true;
             PlayerSettings.defaultScreenWidth = 1280;
