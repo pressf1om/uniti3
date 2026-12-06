@@ -1,47 +1,47 @@
-Shader "LastDescent/Snow"
-{
-    SubShader
-    {
-        Tags { "Queue" = "Transparent" "RenderType" = "Transparent" }
-        Blend SrcAlpha OneMinusSrcAlpha
-        Cull Off
-        ZWrite Off
-        Pass
-        {
-            CGPROGRAM
-            #pragma vertex Vertex
-            #pragma fragment Fragment
-            #include "UnityCG.cginc"
+Shader "LastDescent/Snow" // Регистрируем шейдер, который используется снежными частицами.
+{ // Открываем описание шейдера.
+    SubShader // Выбираем реализацию для стандартного рендерера Unity.
+    { // Открываем настройки отрисовки частиц.
+        Tags { "Queue" = "Transparent" "RenderType" = "Transparent" } // Снег рисуется после непрозрачной геометрии.
+        Blend SrcAlpha OneMinusSrcAlpha // Смешиваем цвет снежинки с фоном по её прозрачности.
+        Cull Off // Рисуем обе стороны плоской снежинки.
+        ZWrite Off // Частицы проверяют глубину, но не записывают её.
+        Pass // Задаём проход отрисовки снежинки.
+        { // Начинаем описание прохода.
+            CGPROGRAM // Начинаем программу для видеокарты.
+            #pragma vertex Vertex // Назначаем функцию для обработки вершин.
+            #pragma fragment Fragment // Назначаем функцию для вычисления цвета пикселя.
+            #include "UnityCG.cginc" // Подключаем функции Unity для преобразования координат.
 
-            struct Particle
-            {
-                float4 position : POSITION;
-                fixed4 color : COLOR;
-                float2 uv : TEXCOORD0;
-            };
+            struct Particle // Описываем данные вершины на входе.
+            { // Начинаем структуру входных параметров.
+                float4 position : POSITION; // Локальная позиция вершины.
+                fixed4 color : COLOR; // Цвет и прозрачность из ParticleSystem.
+                float2 uv : TEXCOORD0; // Координаты внутри прямоугольника частицы.
+            }; // Завершаем структуру входных параметров.
 
-            struct Varyings
-            {
-                float4 position : SV_POSITION;
-                fixed4 color : COLOR;
-                float2 uv : TEXCOORD0;
-            };
+            struct Varyings // Описываем данные между вершинной и пиксельной функциями.
+            { // Начинаем структуру интерполируемых параметров.
+                float4 position : SV_POSITION; // Позиция вершины в координатах отсечения.
+                fixed4 color : COLOR; // Цвет, который интерполируется между вершинами.
+                float2 uv : TEXCOORD0; // Координаты для расчёта прозрачности по краям.
+            }; // Завершаем структуру интерполируемых параметров.
 
-            Varyings Vertex(Particle input)
-            {
-                Varyings output;
-                output.position = UnityObjectToClipPos(input.position);
-                output.color = input.color;
-                output.uv = input.uv;
-                return output;
-            }
+            Varyings Vertex(Particle input) // Обрабатываем одну вершину частицы.
+            { // Начинаем вершинную функцию.
+                Varyings output; // Готовим значения для передачи пиксельной функции.
+                output.position = UnityObjectToClipPos(input.position); // Переводим вершину в координаты камеры для отрисовки.
+                output.color = input.color; // Передаём исходный цвет системы частиц.
+                output.uv = input.uv; // Передаём координаты на плоскости снежинки.
+                return output; // Передаём структуру на следующий этап рендеринга.
+            } // Завершаем вершинную функцию.
 
-            fixed4 Fragment(Varyings input) : SV_Target
-            {
-                float edge = 1 - smoothstep(.21,.49,length(input.uv-.5));
-                return fixed4(input.color.rgb,input.color.a*edge);
-            }
-            ENDCG
-        }
-    }
-}
+            fixed4 Fragment(Varyings input) : SV_Target // Рассчитываем цвет и альфа-канал пикселя снежинки.
+            { // Начинаем пиксельную функцию.
+                float edge = 1 - smoothstep(.21,.49,length(input.uv-.5)); // Плавно уменьшаем непрозрачность маски от центра к краям.
+                return fixed4(input.color.rgb,input.color.a*edge); // Применяем круглую маску к альфа-каналу исходного цвета.
+            } // Завершаем пиксельную функцию.
+            ENDCG // Завершаем программу для видеокарты.
+        } // Завершаем проход отрисовки.
+    } // Завершаем реализацию шейдера.
+} // Завершаем описание шейдера снега.
