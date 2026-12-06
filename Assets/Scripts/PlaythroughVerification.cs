@@ -166,7 +166,7 @@ namespace LastDescent
             typeof(RescueMission).GetMethod("SignalFlare",BindingFlags.Instance|BindingFlags.NonPublic)?.Invoke(mission,null);
             Require(!stalker.Hunting && mission.Flares == 39,"close flare repels a creature behind the player");
             yield return Capture("sled-distance");
-            yield return WalkTo(site,keyboard,RescueMission.PastWorkbench);
+            yield return WalkTo(site,keyboard,RescueMission.PastWorkbench,.25f);
             Require(mission.Goal(out exit,out label) && exit == FieldSled.Gate, "exit arrow points past the workbench toward the descent");
             yield return WalkTo(site,keyboard,new Vector3(12,0,5.2f));
             yield return WalkTo(site,keyboard,FieldSled.Gate);
@@ -286,7 +286,7 @@ namespace LastDescent
             Require(predicate(),caption);
         }
 
-        static IEnumerator WalkTo(CrashSite site,Keyboard keyboard,Vector3 target)
+        static IEnumerator WalkTo(CrashSite site,Keyboard keyboard,Vector3 target,float radius=.5f)
         {
             site.Player.AimAt(target+Vector3.up*1.66f);
             InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.W));
@@ -296,7 +296,7 @@ namespace LastDescent
             {
                 Vector3 delta = target-site.Player.transform.position;
                 delta.y = 0;
-                if (delta.sqrMagnitude < .5f*.5f) break;
+                if (delta.sqrMagnitude < radius*radius) break;
                 yield return null;
             }
             InputSystem.QueueStateEvent(keyboard,new KeyboardState());
