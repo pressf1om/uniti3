@@ -109,6 +109,62 @@ namespace LastDescent
                 Quaternion.Euler(0,position.z*37,0),new Vector3(size*2.7f,0,0));
         }
 
+        public void HolidayTree(Vector3 position,float height)
+        {
+            var tree = ImportedModels.Place("Новогодняя ёлка","Nature/tree_pineTallA_detailed",
+                position,Quaternion.identity,new Vector3(height,0,0)).transform;
+            Material gold = HolidayLight("FFD28A");
+            Material red = HolidayLight("FF5662");
+            Material mint = HolidayLight("81E4C9");
+            var lights = new[] { gold,red,mint,gold };
+            const int count = 54;
+            var wire = new GameObject("Провод гирлянды").AddComponent<LineRenderer>();
+            wire.transform.SetParent(tree,false);
+            wire.useWorldSpace = false;
+            wire.widthMultiplier = .015f;
+            wire.sharedMaterial = Deep;
+            wire.shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            wire.positionCount = count;
+            for (int i=0;i<count;i++)
+            {
+                float t = i/(count-1f);
+                float angle = t*Mathf.PI*8;
+                float radius = height*Mathf.Lerp(.158f,.038f,t);
+                var bulb = new Vector3(Mathf.Sin(angle)*radius,height*Mathf.Lerp(.43f,.93f,t),Mathf.Cos(angle)*radius);
+                wire.SetPosition(i,bulb);
+                var light = Box("Лампочка гирлянды",bulb,Vector3.one*height*.025f,lights[i%lights.Length],tree);
+                light.transform.localRotation = Quaternion.Euler(18,i*32,35);
+                light.GetComponent<Renderer>().shadowCastingMode = UnityEngine.Rendering.ShadowCastingMode.Off;
+            }
+            var star = new GameObject("Звезда на верхушке").transform;
+            star.SetParent(tree,false);
+            star.localPosition = Vector3.up*height*1.035f;
+            Box("Вертикальные лучи",Vector3.zero,new Vector3(.04f,.40f,.045f),gold,star);
+            Box("Поперечные лучи",Vector3.zero,new Vector3(.32f,.04f,.045f),gold,star);
+            foreach (int sign in new[] {-1,1})
+                Box("Диагональные лучи",Vector3.zero,new Vector3(.035f,.28f,.045f),gold,star)
+                    .transform.localRotation = Quaternion.Euler(0,0,sign*45);
+
+            Gift(tree,new Vector3(-.43f,.14f,-.35f),new Vector3(.45f,.28f,.38f),Red,Yellow,-13);
+            Gift(tree,new Vector3(.38f,.19f,-.27f),new Vector3(.35f,.38f,.35f),Glass,White,17);
+        }
+
+        static Material HolidayLight(string hex)
+        {
+            Material material = Paint(hex);
+            material.EnableKeyword("_EMISSION");
+            material.SetColor("_EmissionColor",Hex(hex)*1.3f);
+            return material;
+        }
+
+        void Gift(Transform tree,Vector3 position,Vector3 size,Material wrapping,Material ribbon,float yaw)
+        {
+            var gift = Box("Подарок",position,size,wrapping,tree).transform;
+            gift.localRotation = Quaternion.Euler(0,yaw,0);
+            Box("Лента",Vector3.zero,new Vector3(.17f,1.015f,1.015f),ribbon,gift);
+            Box("Лента",Vector3.zero,new Vector3(1.012f,1.019f,.18f),ribbon,gift);
+        }
+
         public void Ridge()
         {
             var random = new System.Random(102);

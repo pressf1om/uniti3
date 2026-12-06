@@ -96,6 +96,7 @@ namespace LastDescent
             art.Flag(new Vector3(9.4f,0,-2.3f),-9,true);
             art.Flag(new Vector3(0,0,-8),39);
             MakeBench();
+            art.HolidayTree(new Vector3(11.35f,0,1.7f),4.1f);
             MakeParts(workshop);
             Vector3 start = workshop ? new Vector3(8,.09f,-4.6f) : Spawn;
             Player = new GameObject("Контроллер экспедиции").AddComponent<Walker>();

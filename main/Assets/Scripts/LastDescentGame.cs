@@ -62,6 +62,7 @@ namespace LastDescent
             art.Wreck(new Vector3(6,0,4.4f));
             art.Crate(new Vector3(4.7f,0,-1.7f),-4);
             art.Crate(new Vector3(8.15f,0,1.5f),23);
+            art.HolidayTree(new Vector3(9.5f,0,-.35f),4.6f);
             art.Flag(new Vector3(2.8f,0,1.2f),-5,true);
             art.Flag(new Vector3(10.4f,0,4.6f),23);
             for(int i=0;i<18;i++)

@@ -150,6 +150,7 @@ namespace LastDescent
             foreach (float side in new[] { -2.1f,2.1f })
                 art.Flag(OnTrack(330,side),0,true);
             art.Station(OnTrack(FinishDistance+7,0,.05f));
+            art.HolidayTree(OnTrack(FinishDistance+5,5.85f),4.6f);
             art.Flag(OnTrack(FinishDistance,-3.3f),5,true);
             art.Flag(OnTrack(FinishDistance,3.3f),-5,true);
         }
