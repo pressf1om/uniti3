@@ -90,6 +90,14 @@ namespace LastDescent
         void CrashHud(CrashSite site)
         {
             if (site.HeadsetActive && !Game.Paused) return;
+            if (site.DronePiloted && !Game.Paused)
+            {
+                Fill(new Rect(28,25,265,69),Panel);
+                Write(new Rect(44,35,235,22),"ДРОН МЕТЕОСТАНЦИИ",14,Accent,true);
+                Write(new Rect(44,59,230,22),"Высота над плато   "+site.DroneAltitude.ToString("0.0")+" м",16,Ice);
+                CenterTag("WASD полёт    Мышь обзор    Пробел вверх    C вниз    G вернуться",height-54,644,14);
+                return;
+            }
             Fill(new Rect(28,25,320,112),Panel);
             Write(new Rect(44,35,295,24),site.IsVR ? "МАСТЕРСКАЯ" : "МЕСТО КРУШЕНИЯ",14,Accent,true);
             int installed = 0;
@@ -115,7 +123,9 @@ namespace LastDescent
             if (site.Held != null)
                 CenterTag(site.Held.Label.ToUpperInvariant()+(site.NetworkStatus == null ? "   ·   Q отпустить" : ""),height-161,300,14);
             if (site.Toast != "") CenterTag(site.Toast,height-206,365,16);
-            CenterTag("WASD ходьба    Shift бег    E действие    Esc пауза",height-54,480,14);
+            string controls = "WASD ходьба    Shift бег    E действие";
+            controls += site.CanFlyDrone ? "    G дрон    Esc пауза" : "    Esc пауза";
+            CenterTag(controls,height-54,550,14);
         }
 
         void TrackObjective(CrashSite site)
@@ -150,8 +160,9 @@ namespace LastDescent
                 Fill(new Rect(width-197+54*i,98,48,6),i<run.Integrity ? Accent : Muted*.5f);
             if (!run.Finished && !run.Crashed)
             {
-                CenterTag(run.Impact > .22f ? "Удар! Сбросьте скорость" : run.RouteHint,height-94,400,15);
-                CenterTag("A / D поворот    W разгон    Пробел тормоз",height-54,478,14);
+                CenterTag(run.Impact > .22f ? "Удар! Сбросьте скорость" : run.RouteHint,run.FirstPerson ? 34 : height-94,548,15);
+                string camera = run.FirstPerson ? "V · вид сзади" : "V · вид от первого лица";
+                CenterTag("A / D поворот    W разгон    Пробел тормоз    "+camera,height-54,654,14);
                 return;
             }
             Fill(new Rect(0,0,width,height),new Color(.04f,.08f,.10f,.63f));

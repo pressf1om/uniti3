@@ -28,7 +28,8 @@ namespace LastDescent
         public SledPart Focus { get; private set; }
         public string Hint { get; private set; } = "";
         public string Toast { get; private set; } = "";
-        public string NetworkStatus => network?.Status;
+        public string NetworkStatus => network != null && !network.Ready && Complete
+            ? "Связь завершена · спуск доступен у верстака" : network?.Status;
         public string VrStatus => vr?.Status;
         public bool IsVR => vr != null;
         public bool HeadsetActive => vr != null && vr.Active;
@@ -36,12 +37,16 @@ namespace LastDescent
         public Vector3 Objective { get; private set; }
         public string ObjectiveLabel { get; private set; }
         public bool Complete => Installed == Expedition.Complete;
+        public bool CanFlyDrone => drone != null && Expedition.Mode == ExpeditionMode.Solo;
+        public bool DronePiloted => drone != null && drone.Piloted;
+        public float DroneAltitude => drone.Altitude;
 
         readonly SledPart[] parts = new SledPart[4];
         readonly GameObject[] mounted = new GameObject[4];
         readonly GameObject[] partnerCargo = new GameObject[4];
         SetDesign art;
         CrashNetwork network;
+        SurveyDrone drone;
         VrHands vr;
         AudioSource wind;
         AudioSource effects;
@@ -52,6 +57,7 @@ namespace LastDescent
         Quaternion partnerRotation;
         float toastEnd;
         bool nearBench;
+        bool lastHeadsetActive;
         int reserved;
         int pending = -1;
         bool fitting;
@@ -124,7 +130,9 @@ namespace LastDescent
             text.fontSize = 52;
             text.characterSize = .032f;
             text.color = SetDesign.Hex("19343E");
-            text.text = "SLED WORKSHOP\nRight trigger: grab / fit\nGrip: release";
+            text.font = Resources.GetBuiltinResource<Font>("LegacyRuntime.ttf");
+            text.GetComponent<MeshRenderer>().sharedMaterial = text.font.material;
+            UpdateWorkshopSign();
             var rig = design.Box("Стойка мастерской",new Vector3(8,1.2f,1.14f),new Vector3(2.6f,1.24f,.08f),design.White);
             rig.transform.rotation = Quaternion.identity;
         }
@@ -184,7 +192,7 @@ namespace LastDescent
             nav.layerMask = Physics.DefaultRaycastLayers;
             nav.useGeometry = NavMeshCollectGeometry.PhysicsColliders;
             nav.BuildNavMesh();
-            var drone = new GameObject("Дрон метеостанции").AddComponent<SurveyDrone>();
+            drone = new GameObject("Дрон метеостанции").AddComponent<SurveyDrone>();
             drone.transform.position = new Vector3(3,0,-8);
             drone.Begin(art,new Vector3[] {new(9,0,-6),new(11,0,6),new(2,0,12),new(-11,0,3),new(-8,0,-8)});
         }
@@ -194,7 +202,26 @@ namespace LastDescent
             wind.volume = Expedition.Volume*.55f;
             if (Time.unscaledTime > toastEnd) Toast = "";
             if (pending >= 0 && Time.unscaledTime > pendingUntil) pending = -1;
-            if (vr != null) vr.Track(allowInput);
+            if (allowInput && CanFlyDrone && Keyboard.current?.gKey.wasPressedThisFrame == true)
+            {
+                if (DronePiloted) drone.ReturnToPatrol();
+                else if (Held == null) drone.TakeControl(View);
+                else Notify("Положите деталь или установите её перед вылетом");
+            }
+            if (DronePiloted)
+            {
+                if (allowInput) drone.Fly();
+                return;
+            }
+            if (vr != null)
+            {
+                vr.Track(allowInput);
+                if (workshopSign != null && lastHeadsetActive != HeadsetActive)
+                {
+                    lastHeadsetActive = HeadsetActive;
+                    UpdateWorkshopSign();
+                }
+            }
             if (allowInput && !HeadsetActive) Player.Walk();
             Transform hand = HeadsetActive ? vr.Hand : View.transform;
             if (network != null) network.SharePose(Player.transform,Held);
@@ -251,16 +278,17 @@ namespace LastDescent
 
         void Use(Transform hand)
         {
-            if (pending >= 0 || network != null && !network.Ready) return;
-            if (Held != null)
-            {
-                if (nearBench) Held.Fit(this);
-                return;
-            }
+            if (pending >= 0) return;
             if (Complete && nearBench && !IsVR)
             {
                 Expedition.Installed = Installed;
                 SceneManager.LoadScene("Descent");
+                return;
+            }
+            if (network != null && !network.Ready) return;
+            if (Held != null)
+            {
+                if (nearBench) Held.Fit(this);
                 return;
             }
             if (Focus == null) return;
@@ -326,10 +354,10 @@ namespace LastDescent
             if (mask != Installed)
                 ExpeditionVisuals.Chime(effects,mask == Expedition.Complete);
             Installed = mask;
-            if (mask == Expedition.Complete && IsVR)
+            if (IsVR)
             {
-                workshopSign.text = "SLED COMPLETE\nWorkshop finished";
-                Notify("Сани готовы · мастерская завершена");
+                UpdateWorkshopSign();
+                if (Complete) Notify("Сани готовы · мастерская завершена");
             }
             int previouslyReserved = reserved;
             reserved = taken;
@@ -342,6 +370,17 @@ namespace LastDescent
                 if (!done && !busy && (previouslyReserved & 1 << i) != 0) parts[i].ResetToOrigin();
                 parts[i].gameObject.SetActive(!done && !busy);
             }
+        }
+
+        void UpdateWorkshopSign()
+        {
+            int count = 0;
+            for (int i=0;i<parts.Length;i++)
+                if ((Installed & 1 << i) != 0) count++;
+            workshopSign.text = Complete ? "САНИ СОБРАНЫ\nМастерская завершена"
+                : "МАСТЕРСКАЯ  /  "+count+" ИЗ 4\n"+(HeadsetActive
+                    ? "Курок: взять или установить\nХват: отпустить"
+                    : "Возьмите деталь\nУстановите её на верстак");
         }
 
         void Notify(string text)

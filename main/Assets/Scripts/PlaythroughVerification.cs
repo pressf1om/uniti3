@@ -4,6 +4,8 @@ using System.Collections;
 using System.IO;
 using System.Reflection;
 using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.SceneManagement;
 
 namespace LastDescent
@@ -52,6 +54,20 @@ namespace LastDescent
             var site = game.Crash;
             yield return Capture("plateau");
             var drone = FindAnyObjectByType<SurveyDrone>();
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            Vector3 playerPosition = site.Player.transform.position;
+            yield return Tap(keyboard,Key.G);
+            Require(site.DronePiloted && game.View.transform.parent != site.Player.transform,"G takes control of the survey drone");
+            float altitude = site.DroneAltitude;
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState(Key.Space));
+            yield return new WaitForSeconds(.4f);
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+            yield return null;
+            Require(site.DroneAltitude > altitude+.5f,"drone ascends with Space");
+            yield return Capture("drone");
+            yield return Tap(keyboard,Key.G);
+            Require(!site.DronePiloted && game.View.transform.parent == site.Player.transform
+                && Vector3.Distance(site.Player.transform.position,playerPosition)<.1f,"G restores the player camera and position");
             Vector3 startingPosition = drone.transform.position;
             var parts = FindObjectsByType<SledPart>(FindObjectsSortMode.None);
             Require(parts.Length == 4,"four spawned parts");
@@ -81,21 +97,48 @@ namespace LastDescent
             game = FindAnyObjectByType<LastDescentGame>();
             Require(Expedition.Installed == Expedition.Complete,"assembly state transferred");
             var run = game.Descent;
+            Require(DescentRun.FinishDistance == 420,"extended course is 420 metres");
+            Require(!run.FirstPerson,"chase camera is selected at the start");
             yield return Capture("descent");
+            yield return Tap(keyboard,Key.V);
+            Require(run.FirstPerson && Mathf.Abs(game.View.transform.position.z-run.Distance)<.9f,
+                "V switches to the rider camera during the run");
+            yield return Capture("descent-first-person");
+            yield return Tap(keyboard,Key.V);
+            Require(!run.FirstPerson && run.Distance-game.View.transform.position.z>3,
+                "V switches back to the chase camera during the run");
+            InputSystem.RemoveDevice(keyboard);
             game.enabled = false;
-            float expires = Time.realtimeSinceStartup+40;
+            Time.timeScale = 2;
+            float expires = Time.realtimeSinceStartup+45;
+            bool reachedGorge = false;
             while (!run.Finished && !run.Crashed && Time.realtimeSinceStartup < expires)
             {
-                run.Drive(true,run.Distance < 10 ? 1 : 0,false,false);
+                run.Drive(true,run.Distance < 10 ? 1 : 0,false,true);
+                if (!reachedGorge && run.Distance >= 323)
+                {
+                    reachedGorge = true;
+                    run.ToggleCamera();
+                    yield return Capture("descent-gorge");
+                }
                 yield return null;
             }
-            Require(run.Finished && !run.Crashed,"reached weather station");
+            Time.timeScale = 1;
+            Require(reachedGorge && run.Finished && !run.Crashed,"completed the extended course through the gorge to the weather station");
             yield return Capture("arrival");
             Expedition.Begin(ExpeditionMode.VR,"");
             yield return new WaitForSeconds(.7f);
             site = FindAnyObjectByType<CrashSite>();
             Require(site.IsVR && !string.IsNullOrEmpty(site.VrStatus),"VR workshop desktop fallback");
             yield return Capture("workshop");
+        }
+
+        static IEnumerator Tap(Keyboard keyboard,Key key)
+        {
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState(key));
+            yield return null;
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState());
+            yield return null;
         }
 
         static void MoveWalker(CrashSite site,Vector3 position,Vector3 target)
@@ -127,30 +170,42 @@ namespace LastDescent
                 yield return null;
             }
             Debug.Log("PLAYTHROUGH OK KCP localhost connected");
-            // One client sends a pickup and an installation. The host observes the shared state.
+            if (host)
+            {
+                foreach (var kind in new[] { SledPartKind.Frame,SledPartKind.LeftRunner,SledPartKind.RightRunner })
+                    yield return InstallNetworkPart(site,kind);
+            }
+            else
+            {
+                yield return WaitFor(() => (site.Installed & 7) == 7,"guest received the three parts installed by host");
+                yield return InstallNetworkPart(site,SledPartKind.Strap);
+            }
+            yield return WaitFor(() => site.Complete,"full assembly state reaches both players");
             if (!host)
-            {
-                var part = Array.Find(FindObjectsByType<SledPart>(FindObjectsSortMode.None),p => p.Kind == SledPartKind.Strap);
-                MoveWalker(site,part.transform.position + new Vector3(.75f,0,-1),part.transform.position);
-                Require(site.Focus == part,"guest found network part");
-                Use(site);
-                while (site.Held != part)
-                {
-                    if (Time.realtimeSinceStartup >= expires)
-                        throw new TimeoutException("Host did not acknowledge guest pickup");
-                    yield return null;
-                }
-                MoveWalker(site,CrashSite.Bench+new Vector3(0,0,-2.1f),CrashSite.Bench);
-                Use(site);
-            }
-            while ((site.Installed & 8) == 0)
-            {
-                if (Time.realtimeSinceStartup >= expires)
-                    throw new TimeoutException("Both players did not receive the installation");
-                yield return null;
-            }
-            Debug.Log("PLAYTHROUGH OK shared installed state reached both players");
-            yield return new WaitForSeconds(.4f);
+                yield return WaitFor(() => site.NetworkStatus.StartsWith("Связь завершена"),"guest keeps assembled sled after host leaves");
+            MoveWalker(site,CrashSite.Bench+new Vector3(0,0,-2.1f),CrashSite.Bench);
+            Use(site);
+            yield return WaitFor(() => SceneManager.GetActiveScene().name == "Descent",
+                host ? "host starts a descent first" : "guest starts descent after host leaves");
+        }
+
+        static IEnumerator InstallNetworkPart(CrashSite site,SledPartKind kind)
+        {
+            var part = Array.Find(FindObjectsByType<SledPart>(FindObjectsSortMode.None),p => p.Kind == kind);
+            MoveWalker(site,part.transform.position+new Vector3(.75f,0,-1),part.transform.position);
+            Require(site.Focus == part,"player found network part "+kind);
+            Use(site);
+            yield return WaitFor(() => site.Held == part,"pickup acknowledged by host "+kind);
+            MoveWalker(site,CrashSite.Bench+new Vector3(0,0,-2.1f),CrashSite.Bench);
+            Use(site);
+            yield return WaitFor(() => (site.Installed & 1 << (int)kind) != 0,"installation acknowledged by host "+kind);
+        }
+
+        static IEnumerator WaitFor(Func<bool> condition,string message)
+        {
+            float expires = Time.realtimeSinceStartup+12;
+            while (!condition() && Time.realtimeSinceStartup < expires) yield return null;
+            Require(condition(),message);
         }
 
         static IEnumerator Capture(string name)

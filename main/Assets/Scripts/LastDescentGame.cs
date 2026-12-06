@@ -92,6 +92,8 @@ namespace LastDescent
             }
             if (Crash != null) Crash.Step(!Paused);
             if (Descent == null) return;
+            if (!Paused && !Descent.Finished && !Descent.Crashed && keys?.vKey.wasPressedThisFrame == true)
+                Descent.ToggleCamera();
             Descent.Drive(!Paused,Controls.Move.x,
                 keys != null && (keys.spaceKey.isPressed || keys.sKey.isPressed || keys.downArrowKey.isPressed),
                 Controls.Move.y > .1f);

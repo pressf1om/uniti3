@@ -5,7 +5,7 @@ namespace LastDescent
 {
     public sealed class DescentRun : MonoBehaviour
     {
-        public const float FinishDistance = 232;
+        public const float FinishDistance = 420;
         const float Lane = 7.7f;
         public float Distance { get; private set; }
         public float Speed { get; private set; }
@@ -14,8 +14,12 @@ namespace LastDescent
         public bool Finished { get; private set; }
         public bool Crashed { get; private set; }
         public float Impact { get; private set; }
+        public bool FirstPerson { get; private set; }
         public string RouteHint => Distance < 91 ? "Держитесь между флажками"
             : Distance < 146 ? "Развилка · обходите скалу по любой стороне"
+            : Distance < 227 ? "Камни впереди · держите проход в поле зрения"
+            : Distance < 323 ? "Каменный слалом · сбросьте скорость в поворотах"
+            : Distance < 397 ? "Ущелье · ищите просветы между скалами"
             : "Вперёд к огням станции";
 
         static readonly Vector3[] Hazards =
@@ -23,7 +27,12 @@ namespace LastDescent
             new(-2.9f,1.05f,23), new(3.3f,1.45f,41), new(.15f,1.23f,57),
             new(-3.6f,1.3f,77), new(3.7f,1.6f,96), new(0,2.07f,117),
             new(-3.1f,1.3f,135), new(4.1f,1.1f,151), new(.09f,1.38f,164),
-            new(-4.4f,1.2f,185), new(3.6f,1.67f,198),new(-.62f,1.07f,211)
+            new(-4.4f,1.2f,185), new(3.6f,1.67f,198), new(-.62f,1.07f,211),
+            new(-2.5f,1.85f,233), new(-.2f,1.35f,237), new(3.5f,1.85f,253),
+            new(1.2f,1.2f,257), new(-.7f,1.6f,273), new(-4.4f,2.1f,285),
+            new(2.2f,1.65f,302), new(.7f,1.25f,306), new(-3.8f,2.2f,332),
+            new(3.65f,2.1f,334), new(.75f,1.6f,350), new(-2.4f,1.8f,368),
+            new(3.8f,1.6f,375), new(-.2f,1.4f,391)
         };
         readonly HashSet<int> touched = new();
         float lane;
@@ -37,6 +46,7 @@ namespace LastDescent
         Camera view;
         Rigidbody body;
         Transform model;
+        Renderer[] riderTorso;
         ParticleSystem trail;
         AudioSource wind;
         AudioSource effects;
@@ -64,7 +74,7 @@ namespace LastDescent
         static float Height(float z)
         {
             if (z < 0) return 34;
-            if (z > FinishDistance) return 34-FinishDistance*.217f;
+            z = Mathf.Min(z,FinishDistance);
             return 34-z*.217f+Mathf.Sin(z*.054f)*.96f;
         }
 
@@ -77,9 +87,13 @@ namespace LastDescent
             var main = new List<int>();
             var shoulders = new List<int>();
             const int columns = 13;
-            for (int row = 0; row <= 68; row++)
+            const float terrainStart = -31f;
+            const float rowSpacing = 4.5f;
+            const float runout = 44f;
+            int rows = Mathf.CeilToInt((FinishDistance+runout-terrainStart)/rowSpacing);
+            for (int row = 0; row <= rows; row++)
             {
-                float z = -31+row*4.5f;
+                float z = terrainStart+row*rowSpacing;
                 for (int col = 0; col < columns; col++)
                 {
                     float offset = (col-6)*4.6f;
@@ -98,7 +112,8 @@ namespace LastDescent
                 }
             }
             art.GroundMesh("Горный спуск",vertices,new[] { main,shoulders },new[] { art.Snow,art.Shade },true);
-            for (int i = 0; i < 20; i++)
+            int peakPairs = Mathf.CeilToInt((FinishDistance+90)/18);
+            for (int i = 0; i < peakPairs; i++)
             {
                 float z = i*18-23;
                 float y = Height(z);
@@ -114,13 +129,15 @@ namespace LastDescent
                 art.Rock("Снег на камне",p+Vector3.up*r*.34f,new Vector3(r*.67f,r*.55f,r*.64f),art.Snow,i*79);
             }
             var random = new System.Random(375);
-            for (int i = 0; i < 95; i++)
+            for (int i = 0; i < 160; i++)
             {
-                float z = random.Next(6,253);
-                float side = (i%2==0 ? -1 : 1)*(11f+(float)random.NextDouble()*9);
-                if (z > 214 && side > 0) continue;
+                float z = random.Next(6,(int)FinishDistance+10);
+                bool gorge = z >= 322 && z < 399;
+                float side = (i%2==0 ? -1 : 1)*(11f+(float)random.NextDouble()*(gorge ? 4 : 9));
+                if (z > FinishDistance-18 && side > 0) continue;
                 Vector3 p = OnTrack(z,side,Mathf.Max(0,Mathf.Abs(side)-9)*.26f);
-                if (i % 3 == 0 || z > 133) art.Tree(p,.8f+(float)random.NextDouble()*1.5f);
+                if (gorge) art.Rock("Скалы ущелья",p,new Vector3(2.8f,4.1f,3.4f),art.Slate,i*87);
+                else if (i % 3 == 0 || z > 133) art.Tree(p,.8f+(float)random.NextDouble()*1.5f);
                 else art.Rock("Камни у склона",p,new Vector3(1.3f,.9f,1.5f),art.Slate,i*87);
             }
             for (int z = 4; z < FinishDistance; z += 13)
@@ -130,6 +147,8 @@ namespace LastDescent
             }
             foreach(float side in new[] { -3.7f,3.7f })
                 art.Flag(OnTrack(112,side),0,true);
+            foreach (float side in new[] { -2.1f,2.1f })
+                art.Flag(OnTrack(330,side),0,true);
             art.Station(OnTrack(FinishDistance+7,0,.05f));
             art.Flag(OnTrack(FinishDistance,-3.3f),5,true);
             art.Flag(OnTrack(FinishDistance,3.3f),-5,true);
@@ -139,15 +158,22 @@ namespace LastDescent
         {
             var rider = new GameObject("Пилот").transform;
             rider.SetParent(model,false);
-            art.Box("Куртка",new Vector3(0,.87f,-.30f),new Vector3(.53f,.61f,.39f),art.Orange,rider)
-                .transform.localRotation = Quaternion.Euler(13,0,0);
-            art.Box("Капюшон",new Vector3(0,1.31f,-.25f),new Vector3(.38f,.39f,.4f),art.Orange,rider);
-            art.Box("Рюкзак",new Vector3(0,.89f,-.55f),new Vector3(.39f,.47f,.20f),art.Deep,rider);
-            foreach(int sign in new[] {-1,1})
+            var jacket = art.Box("Куртка",new Vector3(0,.70f,-.49f),new Vector3(.53f,.61f,.39f),art.Orange,rider);
+            var hood = art.Box("Капюшон",new Vector3(0,.99f,-.75f),new Vector3(.38f,.39f,.4f),art.Orange,rider);
+            var pack = art.Box("Рюкзак",new Vector3(0,.49f,-.74f),new Vector3(.39f,.42f,.19f),art.Deep,rider);
+            jacket.transform.localRotation = pack.transform.localRotation = Quaternion.Euler(-43,0,0);
+            riderTorso = new[] { jacket.GetComponent<Renderer>(),hood.GetComponent<Renderer>(),pack.GetComponent<Renderer>() };
+            foreach (int sign in new[] {-1,1})
             {
-                art.Stretch("Ботинок",new Vector3(sign*.21f,.44f,.4f),new Vector3(sign*.21f,.53f,.79f),.18f,art.Deep,rider);
-                art.Stretch("Нога",new Vector3(sign*.18f,.49f,-.24f),new Vector3(sign*.20f,.53f,.47f),.21f,art.Black,rider);
-                art.Stretch("Перчатка",new Vector3(sign*.32f,.89f,-.17f),new Vector3(sign*.28f,.64f,.29f),.13f,art.Red,rider);
+                Vector3 hip = new Vector3(sign*.17f,.55f,-.31f);
+                Vector3 knee = new Vector3(sign*.23f,.62f,.35f);
+                Vector3 ankle = new Vector3(sign*.23f,.49f,.81f);
+                art.Stretch("Бедро",hip,knee,.19f,art.Black,rider);
+                art.Stretch("Голень",knee,ankle,.18f,art.Deep,rider);
+                art.Box("Ботинок",new Vector3(sign*.23f,.53f,.93f),new Vector3(.20f,.18f,.34f),art.Black,rider)
+                    .transform.localRotation = Quaternion.Euler(-14,sign*6,0);
+                art.Stretch("Рукав",new Vector3(sign*.26f,.62f,-.44f),new Vector3(sign*.33f,.51f,.03f),.12f,art.Orange,rider);
+                art.Stretch("Перчатка",new Vector3(sign*.33f,.51f,.01f),new Vector3(sign*.34f,.49f,.22f),.10f,art.Deep,rider);
             }
         }
 
@@ -174,7 +200,6 @@ namespace LastDescent
             wind.volume = Expedition.Volume*(.28f+Speed*.024f);
             var emission = trail.emission;
             emission.rateOverTime = Driving ? Speed*(brake ? 6 : 3.1f) : 0;
-            MoveCamera(false);
         }
 
         void FixedUpdate()
@@ -228,16 +253,33 @@ namespace LastDescent
             }
         }
 
+        public void ToggleCamera()
+        {
+            FirstPerson = !FirstPerson;
+            foreach (var piece in riderTorso)
+                piece.shadowCastingMode = FirstPerson ? UnityEngine.Rendering.ShadowCastingMode.ShadowsOnly
+                    : UnityEngine.Rendering.ShadowCastingMode.On;
+            MoveCamera(true);
+        }
+
+        void LateUpdate() => MoveCamera(false);
+
         void MoveCamera(bool snap)
         {
-            Vector3 point = OnTrack(Distance-5,lane*.78f,2.68f+Speed*.042f);
-            point.x += Mathf.Sin(Time.time*42)*Impact*.18f;
-            if (snap) view.transform.position = point;
-            else view.transform.position = Vector3.Lerp(view.transform.position,point,1-Mathf.Exp(-10*Time.unscaledDeltaTime));
-            Vector3 target = OnTrack(Distance+8,lane*.62f,1.06f);
-            Quaternion facing = Quaternion.LookRotation(target-view.transform.position);
-            view.transform.rotation = snap ? facing : Quaternion.Slerp(view.transform.rotation,facing,1-Mathf.Exp(-9*Time.unscaledDeltaTime));
-            view.fieldOfView = Mathf.Lerp(view.fieldOfView,62+Speed*.59f,Time.unscaledDeltaTime*4);
+            Vector3 point = FirstPerson
+                ? body.transform.TransformPoint(0,1.21f,-.63f)
+                : OnTrack(Distance-5,lane*.78f,2.68f+Speed*.042f);
+            point.x += Mathf.Sin(Time.time*42)*Impact*(FirstPerson ? .05f : .18f);
+            Vector3 target = FirstPerson
+                ? OnTrack(Distance+12,lane+sideSpeed*.12f,.72f)
+                : OnTrack(Distance+8,lane*.62f,1.06f);
+            float dt = Time.unscaledDeltaTime;
+            Transform cameraRig = view.transform;
+            cameraRig.position = snap || FirstPerson ? point : Vector3.Lerp(cameraRig.position,point,1-Mathf.Exp(-10*dt));
+            Quaternion facing = Quaternion.LookRotation(target-cameraRig.position);
+            cameraRig.rotation = snap ? facing : Quaternion.Slerp(cameraRig.rotation,facing,1-Mathf.Exp(-9*dt));
+            float fov = FirstPerson ? 69+Speed*.55f : 62+Speed*.59f;
+            view.fieldOfView = snap ? fov : Mathf.Lerp(view.fieldOfView,fov,1-Mathf.Exp(-4*dt));
         }
     }
 }

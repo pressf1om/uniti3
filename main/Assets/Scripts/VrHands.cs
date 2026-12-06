@@ -22,6 +22,7 @@ namespace LastDescent
         bool grip;
         bool turning;
         bool ownsLoader;
+        bool startedSubsystems;
 
         public void Begin(Camera view, SetDesign art, Vector3 position)
         {
@@ -53,15 +54,29 @@ namespace LastDescent
                     yield return manager.InitializeLoader();
                     ownsLoader = manager.activeLoader != null;
                 }
-                if (manager.activeLoader != null)
+                var loader = manager.activeLoader;
+                var display = loader?.GetLoadedSubsystem<XRDisplaySubsystem>();
+                if (display != null)
                 {
                     manager.StartSubsystems();
-                    Active = true;
-                    Status = "OpenXR · правый курок: взять / установить · хват: отпустить";
-                    viewCamera.transform.SetParent(tracking,false);
-                    viewCamera.stereoTargetEye = StereoTargetEyeMask.Both;
-                    Hand.gameObject.SetActive(true);
+                    startedSubsystems = true;
+                    float deadline = Time.realtimeSinceStartup+4;
+                    while (!display.running && Time.realtimeSinceStartup < deadline)
+                        yield return null;
+                    if (display.running)
+                    {
+                        var input = loader.GetLoadedSubsystem<XRInputSubsystem>();
+                        if (input != null && !input.TrySetTrackingOriginMode(TrackingOriginModeFlags.Floor) &&
+                            input.GetTrackingOriginMode() == TrackingOriginModeFlags.Device)
+                            tracking.localPosition = Vector3.up*1.65f;
+                        Active = true;
+                        Status = "OpenXR · правый курок: взять / установить · хват: отпустить";
+                        viewCamera.transform.SetParent(tracking,false);
+                        viewCamera.stereoTargetEye = StereoTargetEyeMask.Both;
+                        Hand.gameObject.SetActive(true);
+                    }
                 }
+                if (!Active) ReleaseLoader();
             }
 #else
             yield return null;
@@ -76,8 +91,9 @@ namespace LastDescent
             var head = InputDevices.GetDeviceAtXRNode(XRNode.Head);
             var right = InputDevices.GetDeviceAtXRNode(XRNode.RightHand);
             var left = InputDevices.GetDeviceAtXRNode(XRNode.LeftHand);
-            ApplyPose(head,viewCamera.transform,new Vector3(0,1.65f,0));
-            ApplyPose(right,Hand,new Vector3(.28f,1.25f,.44f));
+            float originHeight = tracking.localPosition.y;
+            ApplyPose(head,viewCamera.transform,new Vector3(0,1.65f-originHeight,0));
+            ApplyPose(right,Hand,new Vector3(.28f,1.25f-originHeight,.44f));
             UsePressed = DropPressed = false;
             if (!allowInput) return;
             left.TryGetFeatureValue(CommonUsages.primary2DAxis,out Vector2 move);
@@ -106,11 +122,14 @@ namespace LastDescent
                 ? rotation : Quaternion.identity;
         }
 
-        void OnDestroy()
+        void ReleaseLoader()
         {
-            if (manager == null || !Active) return;
-            manager.StopSubsystems();
+            if (manager == null) return;
+            if (startedSubsystems) manager.StopSubsystems();
             if (ownsLoader) manager.DeinitializeLoader();
+            startedSubsystems = ownsLoader = false;
         }
+
+        void OnDestroy() => ReleaseLoader();
     }
 }
