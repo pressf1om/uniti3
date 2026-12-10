@@ -75,7 +75,8 @@ namespace LastDescent // Объединяем классы проекта в о�
                     Write(new Rect(65,304,504,27),"Впереди спуск к метеостанции.",19,Muted); // Выводим надпись «Впереди спуск к метеостанции.».
                     if (Button(new Rect(65,365,350,55),"Начать экспедицию",true)) Expedition.Begin(ExpeditionMode.Solo,""); // Проверяем условие Button(new Rect(65,365,350,55),"Начать экспедицию",true).
                     if (Button(new Rect(65,430,350,47),"Совместная сборка")) Game.MenuPage = 1; // Проверяем условие Button(new Rect(65,430,350,47),"Совместная сборка"). При совпадении обновляем Game.MenuPage.
-                    if (Button(new Rect(65,484,350,47),"Мастерская VR")) Expedition.Begin(ExpeditionMode.VR,""); // Проверяем условие Button(new Rect(65,484,350,47),"Мастерская VR").
+                    if (Button(new Rect(65,484,170,47),"Мастерская VR")) Expedition.Begin(ExpeditionMode.VR,""); // Проверяем условие Button(new Rect(65,484,170,47),"Мастерская VR").
+                    if (Button(new Rect(245,484,170,47),"XR-симулятор")) UnityEngine.SceneManagement.SceneManager.LoadScene("WorkshopSimulation"); // Открываем учебный стенд из меню.
                     if (Button(new Rect(65,538,170,46),"Настройки")) Game.MenuPage = 2; // Проверяем условие Button(new Rect(65,538,170,46),"Настройки"). При совпадении обновляем Game.MenuPage.
                     if (Button(new Rect(245,538,170,46),"Выход")) Application.Quit(); // Проверяем условие Button(new Rect(245,538,170,46),"Выход"). Завершаем процесс и передаём код результата.
                     break; // Выходим из цикла или текущей ветки switch.

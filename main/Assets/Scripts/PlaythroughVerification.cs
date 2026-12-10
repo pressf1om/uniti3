@@ -32,6 +32,7 @@ namespace LastDescent // Объединяем классы проекта в о�
             Directory.CreateDirectory(Folder); // Создаём рабочую папку, если её ещё нет.
             float start = Time.realtimeSinceStartup; // Инициализируем start (начальная точка или момент запуска).
             if (mode == "-verify-solo") yield return Solo(); // Проверяем условие mode == "-verify-solo".
+            else if (mode == "-verify-xr") yield return SimulatedWorkshop(); // Проверяем захват и сборку виртуальным контроллером.
             else yield return Cooperative(mode == "-verify-host"); // Исполняем действие для ветки, где условие не выполнено.
             Debug.Log("PLAYTHROUGH VERIFIED "+mode+" "+(Time.realtimeSinceStartup-start)); // Записываем диагностическое сообщение в журнал Unity.
             Application.Quit(failed ? 1 : 0); // Завершаем процесс и передаём код результата.
@@ -152,6 +153,43 @@ namespace LastDescent // Объединяем классы проекта в о�
             Require(site.IsVR && !string.IsNullOrEmpty(site.VrStatus),"VR workshop desktop fallback"); // Проверяем условие теста: site.IsVR && !string.IsNullOrEmpty(site.VrStatus).
             yield return Capture("workshop"); // Фиксируем состояние кадра для проверки, прежде чем продолжить сценарий.
         } // Завершаем блок Solo().
+
+        IEnumerator SimulatedWorkshop() // Проверяем штатный XR Interaction Simulator без оборудования.
+        { // Начинаем сценарий XR.
+            SceneManager.LoadScene("WorkshopSimulation"); // Открываем отдельный учебный стенд.
+            yield return null; // Даём Unity активировать сцену.
+            var workshop = FindAnyObjectByType<WorkshopSimulation>(); // Находим стенд после загрузки.
+            Require(workshop != null,"XR workshop loaded"); // Проверяем точку входа сцены.
+            var keyboard = InputSystem.AddDevice<Keyboard>(); // Добавляем тестовую клавиатуру для симулятора.
+            yield return new WaitForSeconds(.5f); // Даём XRI создать виртуальные устройства.
+            int heads = 0, controllers = 0; // Считаем виртуальное оборудование в Input System.
+            foreach (var device in InputSystem.devices) // Проверяем зарегистрированные устройства.
+            { // Начинаем проверку типа устройства.
+                if (device.layout == "XRSimulatedHMD") heads++; // Обнаруживаем виртуальный шлем.
+                if (device.layout == "XRSimulatedController") controllers++; // Обнаруживаем виртуальный контроллер.
+            } // Завершаем подсчёт устройств.
+            Require(heads == 1 && controllers == 2,"one virtual HMD and two virtual controllers"); // Проверяем состав XR-устройств.
+            yield return Tap(keyboard,Key.R); // Выбираем правую виртуальную руку.
+            yield return Hold(keyboard,Key.T); // Нажимаем виртуальный курок.
+            yield return WaitFor(() => workshop.Held,"right XR ray selected the sled strap"); // Ждём фактический выбор через XRI.
+            yield return Capture("xr-simulator-grab"); // Сохраняем кадр захвата для отчёта.
+            yield return Hold(keyboard,Key.E); // Нажимаем основную кнопку виртуального контроллера.
+            yield return WaitFor(() => workshop.Installed && !workshop.Held,"virtual primary button installed the sled strap"); // Проверяем установку и освобождение луча.
+            yield return Capture("xr-simulator-installed"); // Сохраняем кадр результата для отчёта.
+            yield return Tap(keyboard,Key.H); // Переключаемся на виртуальный шлем.
+            Vector3 position = workshop.Head.position; // Запоминаем исходную позу шлема.
+            yield return Hold(keyboard,Key.W); // Смещаем виртуальный шлем вперёд.
+            Require(Vector3.Distance(position,workshop.Head.position)>.05f,"virtual HMD drives the XR camera pose"); // Проверяем изменение камеры от виртуальной позы.
+            InputSystem.RemoveDevice(keyboard); // Убираем тестовую клавиатуру.
+        } // Завершаем сценарий XR.
+
+        static IEnumerator Hold(Keyboard keyboard,Key key) // Удерживаем клавишу достаточно долго для обновления XR.
+        { // Начинаем удержание клавиши.
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState(key)); // Передаём состояние нажатия.
+            yield return new WaitForSeconds(.25f); // Даём симулятору прочитать клавишу.
+            InputSystem.QueueStateEvent(keyboard,new KeyboardState()); // Отпускаем клавишу.
+            yield return null; // Даём Input System обновить состояние.
+        } // Завершаем удержание.
 
         static IEnumerator Tap(Keyboard keyboard,Key key) // Отправляем в Input System короткое нажатие клавиши.
         { // Открываем блок Tap().

@@ -9,7 +9,7 @@ namespace LastDescent.Editor // Объединяем классы проекта
 { // Открываем пространство имён.
     public static class ExpeditionBuild // Команды редактора для подготовки сцен и сборок.
     { // Открываем блок ExpeditionBuild.
-        static readonly string[] Names = { "Menu","Crash","Descent","WorkshopVR" }; // Инициализируем Names (сцены, включаемые в сборку по порядку).
+        static readonly string[] Names = { "Menu","Crash","Descent","WorkshopVR","WorkshopSimulation" }; // Инициализируем Names (сцены, включаемые в сборку по порядку).
         const string Beacon = "Assets/Resources/BenchBeacon.controller"; // Инициализируем Beacon (путь к контроллеру анимации верстака).
 
         [MenuItem("Снежные покатушки/Подготовить сцены")] // Добавляем в меню редактора команду «Подготовить сцены».
@@ -51,7 +51,8 @@ namespace LastDescent.Editor // Объединяем классы проекта
                 if (!File.Exists(path)) // Проверяем условие !File.Exists(path).
                 { // Открываем блок условия.
                     var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene,NewSceneMode.Single); // Создаём пустую сцену, если её ещё нет на диске.
-                    new GameObject("Снежные покатушки").AddComponent<LastDescentGame>(); // Добавляем компонент LastDescentGame.
+                    if (Names[i] == "WorkshopSimulation") new GameObject("XR-стенд (ПР5)").AddComponent<WorkshopSimulation>(); // Создаём точку входа отдельного XR-стенда.
+                    else new GameObject("Снежные покатушки").AddComponent<LastDescentGame>(); // Добавляем компонент LastDescentGame.
                     EditorSceneManager.SaveScene(scene,path); // Сохраняем новую сцену.
                 } // Завершаем блок условия.
                 scenes[i] = new EditorBuildSettingsScene(path,true); // Создаём и присваиваем новое значение для scenes[i].

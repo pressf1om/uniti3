@@ -17,6 +17,9 @@ EditorBuildSettings:
   - enabled: 1
     path: Assets/Scenes/WorkshopVR.unity
     guid: cb45dc84d5cc6471d84bb81a50efdf4b
+  - enabled: 1
+    path: Assets/Scenes/WorkshopSimulation.unity
+    guid: 78ce7fc2f9123450485ceff1b984c46a
   m_configObjects:
     com.unity.xr.management.loader_settings: {fileID: 11400000, guid: 630921d645dea4be3ad5fd202ed85600, type: 2}
     com.unity.xr.openxr.settings4: {fileID: 11400000, guid: 3a9208bd7e7754a9eae90504a33b7605, type: 2}
